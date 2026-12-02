@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 import editing_library as lib
 import episode_edit as ed
+import episode_visual as visual_edit
 import reference_edits as edits
 from edit_session import write_atomic
 from video_sources import Catalog, ROOT
@@ -212,7 +213,7 @@ def make_trial(folder, board, u, spec, *, external_revision=False):
                 raise ValueError('先对片头和最难段 '+', '.join(proofs)+' 做本期原声试剪并登记检查。环境受限时记录 limited，只能显式用 draft:true 制作内部稿。')
     if c.get('aspect') in ('layout','color') and not spec.get('custom'):
         raise ValueError('仅借外观时用 custom 接入实际原画面或自行实现的编排。')
-    if u.get('trial') and spec.get('revision')!=u['revision']:
+    if (u.get('trial') or 'revision' in spec) and spec.get('revision')!=u['revision']:
         raise ValueError('修改试剪需提供该镜当前 revision。')
     a,b=ed.interval(spec['seconds'])
     fps=spec.get('fps',24)
@@ -226,6 +227,13 @@ def make_trial(folder, board, u, spec, *, external_revision=False):
     n=round((b-a)*fps)
     if n<2:
         raise ValueError('试剪区间过短。')
+    visual = u['decision'].get('visual')
+    native = c['id'] != 'original' and not custom
+    points = visual_edit.trial_points(visual, spec.get('cues'), min(b-a,n/fps), native)
+    beats = [[p['progress'], p['at']] for p in points] if native else []
+    if beats and 'beats' in spec and spec['beats'] != beats:
+        raise ValueError('cues 和 beats 给出了不同的原声落点，请保留同一组。')
+    clock = visual_edit.motion_clock(beats or spec['beats'], n/fps) if native and (beats or (numbered and spec.get('beats'))) else None
     dest=folder/'editorial'/u['id']
     dest.mkdir(exist_ok=True,parents=True)
     sources=[file_fact(folder,audio)]
@@ -236,7 +244,13 @@ def make_trial(folder, board, u, spec, *, external_revision=False):
         w,h=size
         if numbered and not custom:
             from numbered_motions import picture
-            silent,entry,used=picture(folder,dest,temp,c['id'],spec.get('motion',{}),fps,w,h,n/fps)
+            motion=spec.get('motion',{})
+            visual_edit.check_picture(visual, bool(motion.get('assets')), False)
+            if visual and visual['source']=='material':
+                unknown=set(motion['assets'])-set(lib.card(c['id'])['material_slots'])
+                if unknown:
+                    raise ValueError('本期材料所填槽位不在该动作中：'+', '.join(sorted(unknown)))
+            silent,entry,used=picture(folder,dest,temp,c['id'],motion,fps,w,h,n/fps,clock)
             impl=ed.relative(folder,entry)
             sources.extend(file_fact(folder,p) for p in used)
             origin=entry.parent/'动作来源.json'
@@ -258,6 +272,7 @@ def make_trial(folder, board, u, spec, *, external_revision=False):
                 offset=spec.get('in',a if p.suffix.lower() in edits.VIDEO else 0)
                 impl=ed.relative(folder,p)
             if not edits.number(offset) or offset<0:raise ValueError('素材入点无效。')
+            visual_edit.check_picture(visual, True, p.suffix.lower() in edits.VISUAL)
             sources.append(file_fact(folder,p))
             if p.suffix.lower() in edits.VISUAL:
                 args=['-loop','1','-framerate',str(fps)]
@@ -272,6 +287,7 @@ def make_trial(folder, board, u, spec, *, external_revision=False):
         else:
             import library_html_runner
             inputs=spec['inputs']
+            visual_edit.check_picture(visual, any(v.get('path') for v in inputs.values()), False)
             normalized={}
             for key,value in inputs.items():
                 v=dict(value)
@@ -284,8 +300,12 @@ def make_trial(folder, board, u, spec, *, external_revision=False):
             plan={'schema':edits.SCHEMA,'script':'line.txt','script_sha256':edits.digest(script),'fps':fps,
                   'width':w,'height':h,'duration_frames':n,'shots':[{'source_id':c['id'],'unit':'U001',
                   'inputs':normalized,'start_frame':0,'end_frame':n}]}
-            if spec.get('beats') or spec.get('variant'):
-                plan['shot_timing']={k:spec[k] for k in ('beats','variant') if k in spec}
+            timing={k:spec[k] for k in ('beats','variant') if k in spec}
+            if clock:
+                timing.pop('beats', None)
+                timing['narration_clock']=clock
+            if timing:
+                plan['shot_timing']=timing
             path=temp/'plan.json';write_atomic(path,plan)
             native=temp/'native'
             edits.compose(Catalog(ROOT),path,native,preview=True)
@@ -304,6 +324,8 @@ def make_trial(folder, board, u, spec, *, external_revision=False):
     trial={'clip':ed.relative(folder,target),'sha256':sha,'seconds':[a,b],'fps':fps,'size':size,
            'implementation':impl,'sources':sources,'inputs':spec,'visible':fields.get('visible_frames'),
            'recipe_sha256':fields.get('recipe_sha256'),'audio':file_fact(folder,audio),'route':'custom' if custom else c['id']}
+    if visual:
+        trial['visual_cues']=points
     if custom:
         trial['adaptation']=custom.get('adaptation','')
         trial['implementation_evidence']='给定源码与实际片段已绑定，动作等价性由连续对照核验'
@@ -357,9 +379,10 @@ def compare(folder, board, u, final=None):
     else:
         clip=ed.local(folder,t['clip']);span=[0,min(b-a,movie(clip)[0])];key=t['sha256']
     items.append(segment_item(clip,key=key,label='本期成片' if final else '本期原声试剪',clock=[a,b],span=span,audio=True))
-    result=page(folder/'editorial'/u['id'],'compare-final' if final else 'compare','参考与本期镜头',u,items,u['choice']['why'])
+    prompt=visual_edit.review_prompt(u['decision'].get('visual'), t.get('visual_cues', []))
+    result=page(folder/'editorial'/u['id'],'compare-final' if final else 'compare','参考与本期镜头',u,items,'。'.join(filter(None,[u['choice']['why'],prompt])))
     if not final:t['viewer']=result
-    return {**result,'unit':u['id'],'clip':str(clip),'episode_seconds':[a,b],'revision':u['revision'],'implementation':t['implementation']}
+    return {**result,'unit':u['id'],'clip':str(clip),'episode_seconds':[a,b],'revision':u['revision'],'implementation':t['implementation'],'watch_for':prompt}
 
 
 def review(folder, board, u, notes):
@@ -373,6 +396,12 @@ def review(folder, board, u, notes):
     for k in ('readability','relation','cut'):
         record[k]=ed.words(notes.get(k),k)
     if result=='pass':
+        if trial.get('visual_cues'):
+            seen = notes.get('seen')
+            if (not isinstance(seen,dict) or seen.get('phrase') not in [p['phrase'] for p in trial['visual_cues']]
+                    or not visual_edit.finite(seen.get('at')) or not 0 <= seen['at'] < trial['seconds'][1]-trial['seconds'][0]):
+                raise ValueError('按原速连看后，用 seen.phrase 和 seen.at 记一处真正看到变化的原词和本镜秒数，在 relation 说明看到什么。')
+            record['seen'] = {'phrase': seen['phrase'], 'at': seen['at']}
         current=compare(folder,board,u)
         record['playback']=presented(folder,current,notes['receipt'])
         if u['choice']['id']!='original' and u['choice'].get('aspect','motion')=='motion' and ed.current_reference(folder,board,u['choice']['id'],u)!='continuous-observed':

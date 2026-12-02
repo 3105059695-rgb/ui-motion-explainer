@@ -15,7 +15,7 @@ def number(value):
     return match[1].upper()+match[2].zfill(3)+(match[3] or '').upper() if match else None
 
 
-def tools_for(root=ROOT):
+def tools_for(root=ROOT, *, narration=False):
     settings=confirmed_workflow(root)['motion_library']
     folder=Path(settings['catalog']).parent
     # Older personal catalogs can use the current portable exporter without migrating their files.
@@ -23,7 +23,8 @@ def tools_for(root=ROOT):
         if script.is_file():
             spec=importlib.util.spec_from_file_location('episode_motion_intake',script)
             mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
-            if hasattr(mod,'program_hash'):return mod,folder
+            if hasattr(mod,'program_hash') and (not narration or getattr(mod,'NARRATION_CLOCK',Path()).is_file()):
+                return mod,folder
     raise ValueError('动作库缺少可校验的取用程序，请补齐随 Skill 分发的 assets/motion-prompt/入库.py。')
 
 
@@ -52,7 +53,7 @@ def card(ident, root=ROOT):
 
 
 def editable(parent,ident,bindings,project):
-    api,library=tools_for()
+    api,library=tools_for(narration=bool((bindings or {}).get('narration_clock')))
     row=api.select(api.read(library/'catalog.json'),ident)
     options={'inputs':row.get('defaults',{}),'assets':{},'text':{},**(bindings or {})}
     options['assets']=dict(options['assets'])
@@ -100,8 +101,10 @@ def reference(project,ident):
     return movie
 
 
-def picture(project,folder,temp,ident,bindings,fps,width,height,seconds):
+def picture(project,folder,temp,ident,bindings,fps,width,height,seconds,clock=None):
     from episode_media import ff
+    if clock:
+        bindings={**bindings,'narration_clock':clock}
     api,shot,materials=editable(folder/'motions',ident,bindings,project)
     silent=temp/'picture.mp4'
     native=temp/'native.mp4'

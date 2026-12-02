@@ -555,8 +555,16 @@ def compose(catalog, plan_path, output, *, preview=False):
         master['coverage']={'required':list(recipes),'included':list(dict.fromkeys(ids)),'missing':missing,
             'diagnostic':[{'id':r['id'],'rule':r['scope']} for r in diagnostic],
             'scope':'internal-preview' if preview else 'all-submitted-films','rendered':False}
+        clock = plan.get('shot_timing', {}).get('narration_clock')
+        clock_js = ''
+        if clock:
+            from episode_visual import motion_clock
+            if not isinstance(clock, dict) or not isinstance(clock.get('anchors'), list) or clock != motion_clock(clock['anchors'][1:-1], dur/fps):
+                raise ValueError('口播时钟与本镜时长或动作落点不一致。')
+            master['narration_clock'] = clock
+            clock_js = (catalog.root/'assets/motion-prompt/narration-clock.js').read_text(encoding='utf8') + '\n'
         write(staging/'reference-timeline.json',master)
-        (staging/'episode.js').write_text(episode_data(master),encoding='utf-8')
+        (staging/'episode.js').write_text(clock_js + episode_data(master),encoding='utf-8')
         for name in ('index.html','player.js','shot-motion.js'):
             shutil.copyfile(origin/name,staging/name)
         for name in ('agent-editorial.js','motion-core.js'):

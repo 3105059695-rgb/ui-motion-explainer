@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>试用定稿 UI 组件</title>
+<script src="../motion-prompt/packs/portraits/ui-definitions.js"></script>
+<script src="../motion-prompt/packs/portraits/media.js"></script>
+<script src="../motion-prompt/packs/portraits/ui-components.js"></script>
+<script src="../motion-prompt/packs/portraits/theme.js"></script>
+<style id="component-theme"></style>
+<style>
+@font-face{font-family:MotionCatalogSC;src:url('../modules/director/assets/studio/fonts/NotoSansSC.ttf') format('truetype');font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}body{margin:0 auto;padding:clamp(16px,4vw,48px);max-width:1100px;font:550 16px/1.5 MotionCatalogSC,sans-serif;color:#0b0b0f}h1{margin:.35em 0;font-size:clamp(26px,4vw,42px)}a{color:inherit}.layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(260px,1fr);align-items:start;gap:24px}label{display:block;margin:12px 0 5px}.control{font:inherit;padding:8px;border:2px solid;border-radius:8px;max-width:100%}select,textarea{width:100%}textarea{min-height:16em;font:14px/1.5 monospace}.apply{margin-top:8px;background:#0b0b0f;color:white;cursor:pointer}.error{color:#972b29}#preview.rp-frame{position:relative;inset:auto;transform:none;width:100%;height:auto;min-height:120px;background:transparent;overflow:visible}.rp-frame .vu-piece{max-width:100%;margin:auto}.help{font-size:14px;color:#62616c}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main>
+  <a href="index.html">全部组件与状态图层</a>
+  <h1>试用定稿 UI 组件</h1>
+  <label for="picker">选择组件</label><select id="picker" class="control"></select>
+  <div class="layout">
+    <div id="preview" class="rp-frame" aria-label="可操作预览"><div id="host"></div></div>
+    <div>
+      <label for="props">本期文字、数值和状态</label><textarea id="props" class="control" spellcheck="false"></textarea>
+      <label for="images">本期图片、音频或视频</label><input id="images" type="file" accept="image/*,audio/*,video/*" multiple>
+      <p class="help">选取本机文件，将文件名填入组件的素材参数。音视频时长和波形可按本期素材调整。</p>
+      <button id="apply" class="control apply" type="button">应用参数</button>
+      <p id="message" class="error" role="status"></p>
+    </div>
+  </div>
+</main>
+<script>
+document.getElementById('component-theme').textContent=window.PortraitCSS;
+const picker=document.getElementById('picker'), props=document.getElementById('props');
+const host=document.getElementById('host'), message=document.getElementById('message');
+const definitions=window.UI_CATALOG.components;
+Object.assign(window.PortraitMedia,{
+  'fixed-style-proof.mp4':'../style-film/fixed-style-proof.mp4',
+  'fixed-style-proof.jpg':'../style-film/fixed-style-proof.jpg',
+  'station.wav':'../editing-lesson/station.wav'
+});
+Object.assign(VideoUI.byId.get('video-player').example,{
+  label:'随包视觉参考',src:'fixed-style-proof.mp4',poster:'fixed-style-proof.jpg',duration:14
+});
+Object.assign(VideoUI.byId.get('wave-seek').example,{
+  label:'随包原声',src:'station.wav',duration:5.7025,
+  wave:[.35,.77,.744,1,.616,.304,.215,.115,.725,.47,.283,.231,.835,.176,.101,.002,.001,.211,.265,.321,.602,.368,.735,.858,.685,.184,.373,.736,.005,0,0,0]
+});
+for(const item of definitions) picker.add(new Option(item.name+' · '+item.id,item.id));
+let mounted;
+function show(values){
+  try{
+    mounted=VideoUI.mount(host,picker.value,values);
+    props.value=JSON.stringify(mounted.getProps(),null,2);
+    message.textContent='';
+  }catch(error){message.textContent=error.message;}
+}
+function select(){
+  const id=location.hash.slice(1);
+  picker.value=definitions.some(item=>item.id===id)?id:definitions[0].id;
+  show({});
+}
+picker.onchange=()=>{location.hash=picker.value;};
+window.addEventListener('hashchange',select);
+document.getElementById('apply').onclick=()=>{
+  try{show(JSON.parse(props.value));}catch(error){message.textContent=error.message;}
+};
+host.addEventListener('ui:change',event=>{props.value=JSON.stringify(event.detail.props,null,2);});
+const localImages=new Map();
+document.getElementById('images').onchange=event=>{
+  const names=[];
+  for(const file of event.target.files){
+    if(!/^(image|audio|video)\//.test(file.type))continue;
+    if(localImages.has(file.name))URL.revokeObjectURL(localImages.get(file.name));
+    const url=URL.createObjectURL(file);
+    localImages.set(file.name,url);
+    window.PortraitMedia[file.name]=url;
+    names.push(file.name);
+  }
+  message.textContent=names.join('、');
+};
+select();
+</script>
+</html>

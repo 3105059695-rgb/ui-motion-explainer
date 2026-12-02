@@ -64,7 +64,9 @@ def command(args):
         u=ed.unit_for(board,args.unit) if hasattr(args,'unit') else None
         action=args.command
         if action=='decide':
-            ed.decide(board,edits.read(args.file.resolve(strict=True)))
+            data=edits.read(args.file.resolve(strict=True))
+            script=ed.local(folder,board['script']) if data.get('join') else None
+            ed.decide(board,data,script)
             result=ed.status(folder,board)
         elif action=='options':result=ed.choices(board,u,args.id,args.offset,args.query,args.folder,args.recipes)
         elif action=='choose':
@@ -98,6 +100,9 @@ def trial_form(folder,board,unit):
     import editing_library as lib
     choice=unit['choice']
     seed={'seconds':unit['decision'].get('seconds',[None,None]),'audio':board.get('source_media'),'revision':unit['revision']}
+    visual=unit['decision'].get('visual')
+    if visual and visual['cues']:
+        seed['cues']=[{**cue,'at':None,**({'progress':None} if choice['id']!='original' else {})} for cue in visual['cues']]
     if choice['id']=='original':
         seed['picture']=board.get('source_media')
     elif lib.numbered_motions.number(choice['id']):
@@ -119,7 +124,7 @@ def trial_form(folder,board,unit):
         path.parent.mkdir(exist_ok=True,parents=True)
         write_atomic(path,seed)
     unit['trial_form']=ed.relative(folder,path)
-    return {'file_to_fill':str(path),'fields':seed,'next':'填本期真实素材、原声与剪点，直接运行 direct -- trial --project 本期工程 --unit '+unit['id']+' --spec "'+str(path)+'"。编号动作通过 motion 绑定本期素材并渲染。'}
+    return {'file_to_fill':str(path),'fields':seed,'visual':visual,'next':'绑定本期主体所在的素材；有 cues 时按实际原声填写本镜秒数 at，内置动作填对应进度 progress。运行 direct -- trial --project 本期工程 --unit '+unit['id']+' --spec "'+str(path)+'"。'}
 
 
 def verify_and_register(folder, path, route='verify-output'):

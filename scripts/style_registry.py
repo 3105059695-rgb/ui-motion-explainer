@@ -22,6 +22,8 @@ def confirmed_workflow(root=ROOT):
     overlay = load_overlay(root)
     gallery = resource_fact('approved-ui:gallery', root=root, overlay=overlay)
     layers = root / 'assets/approved-ui/index.html'
+    live = root / 'assets/approved-ui/live.html'
+    interactive = gallery['path'] if gallery['file_exists'] else str(live) if live.is_file() else None
     review = resource_fact('motion-prompt:sample-review', root=root, overlay=overlay)
     samples = resource_fact('motion-prompt:sample-index', root=root, overlay=overlay)
     registered = resource_fact('motion-prompt:library', root=root, overlay=overlay)
@@ -56,9 +58,10 @@ def confirmed_workflow(root=ROOT):
             'status': 'confirmed',
             'catalog': str(root / 'assets/approved-ui/catalog.json'),
             'tokens': str(root / 'assets/approved-ui/style.json'),
-            'gallery': gallery['path'] if gallery['file_exists'] else str(layers),
+            'gallery': interactive or str(layers),
             'layers': str(layers),
-            'interactive_gallery': gallery['path'] if gallery['file_exists'] else None,
+            'interactive_gallery': interactive,
+            'portable_gallery': str(live) if live.is_file() else None,
         },
     }
 

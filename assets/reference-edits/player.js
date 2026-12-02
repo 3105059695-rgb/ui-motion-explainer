@@ -186,7 +186,7 @@
     for(let i=0;!field && i<episode.shots.length;i++){
       const s=episode.shots[i];
       if(f<s.start||f>=s.end)continue;
-      const t=(f-s.start)/(s.end-s.start);
+      const t=episode.narration_clock ? narrationProgress((f-s.start)/episode.fps,episode.narration_clock) : (f-s.start)/(s.end-s.start);
       const jobs=[];
       for(const layer of episode.recipes[s.id]){
         const spec=s.inputs[layer.slot], geo=FusionShot.at(layer.keys,t,spec);

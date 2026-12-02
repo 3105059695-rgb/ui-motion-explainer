@@ -4,6 +4,8 @@
 
 新电脑用 Git 获取默认分支，或下载仓库的源码 ZIP 并解压。仓库内有公开参考、字体、动作实现和安装器。有 Python 3.10+ 即可准备镜头，成片工具要求见[安装说明](docs/install.md)。
 
+直接打开[随包交互组件库](assets/approved-ui/live.html)可在离线环境操作定稿组件并替换本期内容。任何题材的新片都从 `direct -- prepare` 进入，按真实口播、可见主体和声画落点选镜；打开已有工程用 `resume`。
+
 ```sh
 git clone --depth 1 https://github.com/3105059695-rgb/ui-motion-explainer.git ui-motion-fusion
 cd ui-motion-fusion

@@ -6,6 +6,8 @@
 
 **收到这句话的 Agent** 获取仓库，在本对话读取根目录的 [SKILL.md](SKILL.md) 和[当前审美](references/aesthetic-preferences.md)，依照[仓库接入步骤](AI-START.md)直接使用。用户只用发仓库地址和本期内容。以后也要通过名称调用时，用仓库自带的安装器登记同一个 Skill。
 
+打开[离线交互组件库](assets/approved-ui/live.html)可以试用定稿 UI 并换成本期材料。所有题材共用同一套分镜判断：本段要看谁、什么细节能解释原话、听到哪个词时哪里发生变化。已落到原声上的动作会进入实际试剪，留稳观察或保留人物的镜头也可直接使用。
+
 只要口播配图时，交付贴合原句、自然可信的图片即可。剪视频时，模型先读完整口播，再看实际素材，决定哪里保留人物、哪里调入编号动作，以及变化落在哪个词上。选材、试剪与续修都在同一工程完成。[配图用法](references/material-choice-and-photo-direction.md) · [剪辑与返修用法](references/edit-an-episode.md)
 
 [查看每条参考视频的用法与剪辑示例](references/video-use-guide.md) · [浏览全片图集](assets/reference-atlas/index.html) · [查看固定配色与材质](references/aesthetic-preferences.md)

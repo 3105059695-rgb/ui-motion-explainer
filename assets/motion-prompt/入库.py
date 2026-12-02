@@ -148,12 +148,17 @@ def shot_font(root,options):
         return 'woff2','woff2',buffer.getvalue(),missing_unicode_ranges(base|extra)
 
 
+NARRATION_CLOCK = Path(__file__).with_name('narration-clock.js')
+
+
 def export_page(root,row,options,out):
     if out.exists() and any(out.iterdir()):
         raise ValueError('目标文件夹已含文件。可直接编辑原绑定文件，或选一个新的镜头目录。')
     snippets=scripts_for(root,row)
     miniature={'entries':[row],'packs':[{'id':row['pack']}],'localScripts':[]}
     scripts=['window.MOTION_CATALOG='+safe_json(miniature)+';',*snippets]
+    if options.get('narration_clock'):
+        scripts.append(NARRATION_CLOCK.read_text(encoding='utf8'))
     html_scripts='\n'.join('<script>'+re.sub(r'</script',r'<\\/script',s,flags=re.I)+'</script>' for s in scripts)
     subtype,fmt,font_data,other_ranges=shot_font(root,options)
     font=base64.b64encode(font_data).decode('ascii')
@@ -168,16 +173,17 @@ __FALLBACK__@font-face{font-family:MotionCatalogSC;src:url(data:font/__SUBTYPE__
 <script src="绑定.js"></script>__SCRIPTS__<script>
 const row=MOTION_CATALOG.entries[0],box=document.getElementById('box');
 let instance,frame,pos=0,playing=false,last=null;
+const clock=window.SHOT_BINDING && window.SHOT_BINDING.narration_clock;
 const track=document.getElementById('track'),button=document.getElementById('play');
 window.ready=(async()=>{await MotionEdition.ready;instance=await MotionEdition.bind(row.id,window.SHOT_BINDING||{});
  const p=MotionPrompt.packs[row.pack],w=row.width||p.width,h=row.height||p.height;
  frame=document.createElement(MotionEdition.isDom(row)?'div':'canvas');frame.style.aspectRatio=w+'/'+h;
- if(frame.tagName==='CANVAS'){frame.width=w;frame.height=h;}box.append(frame);track.max=instance.duration;
- window.seek=t=>{pos=Math.max(0,Math.min(instance.duration,Number(t)));instance.seek(frame,pos);track.value=pos;document.getElementById('readout').value=pos.toFixed(2)+' s';return pos;};
+ if(frame.tagName==='CANVAS'){frame.width=w;frame.height=h;}box.append(frame);track.max=clock?clock.duration:instance.duration;
+ window.seek=t=>{pos=Math.max(0,Math.min(Number(track.max),Number(t)));const nativeTime=clock?Math.min(instance.duration-.000001,narrationProgress(pos,clock)*instance.duration):pos;instance.seek(frame,nativeTime);track.value=pos;document.getElementById('readout').value=pos.toFixed(2)+' s';return pos;};
  window.seek(0);return true;})().catch(e=>{box.textContent=e.message;throw e;});
 track.oninput=()=>{playing=false;button.textContent='播放';window.seek(track.value);};
-button.onclick=async()=>{await window.ready;if(pos>=instance.duration-.001)window.seek(0);playing=!playing;button.textContent=playing?'暂停':'播放';last=performance.now();};
-function tick(now){if(playing){window.seek(pos+(now-last)/1000);if(pos>=instance.duration){playing=false;button.textContent='播放';}}last=now;requestAnimationFrame(tick);}requestAnimationFrame(tick);
+button.onclick=async()=>{await window.ready;if(pos>=Number(track.max)-.001)window.seek(0);playing=!playing;button.textContent=playing?'暂停':'播放';last=performance.now();};
+function tick(now){if(playing){window.seek(pos+(now-last)/1000);if(pos>=Number(track.max)){playing=false;button.textContent='播放';}}last=now;requestAnimationFrame(tick);}requestAnimationFrame(tick);
 </script></html>"""
     payload=page.replace('__TITLE__',title).replace('__FALLBACK__',fallback).replace('__SUBTYPE__',subtype).replace('__FORMAT__',fmt).replace('__FONT__',font).replace('__SCRIPTS__',html_scripts)
     out.mkdir(parents=True,exist_ok=True)
@@ -227,11 +233,13 @@ def render_shot(shot,out,fps=30,width=1080,seconds=None):
         page.goto((shot/'动作.html').resolve().as_uri());page.evaluate('window.ready')
         native=page.evaluate("""()=>{const r=MOTION_CATALOG.entries[0],p=MotionPrompt.packs[r.pack];
           return [r.width||p.width,r.height||p.height,MotionEdition.cycle(r)];}""")
+        clock=page.evaluate('window.SHOT_BINDING && window.SHOT_BINDING.narration_clock || null')
         height=max(2,round(width*native[1]/native[0]/2)*2)
         page.set_viewport_size({'width':width,'height':height})
         page.add_style_tag(content='body,main,#box{margin:0!important;padding:0!important;border:0!important;border-radius:0!important;max-width:none!important}h1,.bar{display:none!important}#box{position:fixed;inset:0}#box>*{width:100%!important;height:100%!important}')
         canvas=page.evaluate("""([w,h])=>{const c=document.querySelector('#box canvas');if(c){c.width=w;c.height=h;}return !!c;}""",[width,height])
-        frames=max(1,round((seconds or native[2])*fps))
+        duration=seconds or (clock['duration'] if clock else native[2])
+        frames=max(1,round(duration*fps))
         target=Path(temporary)/'picture.mp4'
         ffmpeg=shutil.which('ffmpeg') or 'ffmpeg'
         command=[ffmpeg,'-nostdin','-hide_banner','-loglevel','error','-framerate',str(fps),'-f','image2pipe','-c:v','png',
@@ -240,7 +248,7 @@ def render_shot(shot,out,fps=30,width=1080,seconds=None):
             encoder=subprocess.Popen(command,stdin=subprocess.PIPE,stderr=log)
             try:
                 for i in range(frames):
-                    stamp=min(native[2],i*native[2]/max(1,frames-1))
+                    stamp=i/fps*clock['duration']/duration if clock else min(native[2],i*native[2]/max(1,frames-1))
                     if canvas:
                         body=page.evaluate("""t=>{window.seek(t);return document.querySelector('#box canvas').toDataURL('image/png').split(',')[1];}""",stamp)
                         image=base64.b64decode(body)

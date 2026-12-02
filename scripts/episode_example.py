@@ -22,7 +22,10 @@ def run(folder):
     ed.initialise(folder,script)
     with plan_lock(folder):
         board=edits.read(folder/ed.STATE);u=board['units'][0]
-        ed.decide(board,{'synopsis':'要防止坐错车站，需要观众认出票上的东站。','units':[{'id':u['id'],'job':'focus','why':'从整票辨认一个真实的站名。'}]})
+        ed.decide(board,{'synopsis':'要防止坐错车站，需要观众认出票上的东站。','units':[{
+            'id':u['id'],'job':'focus','why':'从整票辨认一个真实的站名。',
+            'visual':{'source':'material','subject':'票面站名','detail':'东字与站名位于同一处',
+                      'cues':[{'phrase':'东站','action':'从整张票推近站名'}]}}]})
         for k in ('fred-argon','arun-membership'):
             ed.choices(board,u,k)
         ed.choose(board,u,'fred-argon','arun-membership','只有一张实票要辨认；保留票面方位再推近站名。两张票轮换会暗示未经展示的第二张票。',None)
@@ -31,12 +34,12 @@ def run(folder):
         d=media.movie(folder/'station.wav')[0]
         spec={'audio':'station.wav','seconds':[0,d],'fps':15,'size':[768,432],
               'inputs':{'original':{'path':'ticket.png'},'result':{'path':'station.png','focus':[.40,.54]}},
-              'beats':[[.42,d*.84]]}
+              'cues':[{'phrase':'东站','at':d*.84,'progress':.42}]}
         first=media.make_trial(folder,board,u,spec)
         media.review(folder,board,u,{'trial_sha256':u['trial']['sha256'],'result':'revise',
           'readability':'旧时间表到一句话的末尾才放大站名。','relation':'站名应在读到它时已能辨认。',
           'cut':'末尾需要留出读字时间。','fix':'把同一动作的转折提前，留下末段给东站。'})
-        spec['revision']=u['revision'];spec['beats']=[[.42,d*.52]]
+        spec['revision']=u['revision'];spec['cues'][0]['at']=d*.52
         second=media.make_trial(folder,board,u,spec)
         write_atomic(folder/ed.STATE,board)
         result={'sentence':problem,'decision':u['choice'],'first_trial':first['clip'],'revised_trial':second['clip'],

@@ -2,14 +2,14 @@
 name: ui-motion-fusion
 description: 为口播选择或生成配图，按原声、定稿 UI 和编号动作库剪出可编辑视频，也可在已有工程续剪或只改一镜。
 metadata:
-  version: "2026.11.24.4"
+  version: "2026.12.02.1"
 ---
 
 # 按口播选材与剪辑
 
-**只要图片时**，读懂相关原句和上下文，按用途找实图或生成配图。写实图由 AI 自己写拍摄指令，打开原图看主体、动作和现场是否自然可信。图看起来真实、拍对了这句话，就交付图片。需要事实依据的画面取自可核对的来源。[取材与写实生图](references/material-choice-and-photo-direction.md)
+**只要图片时**，读懂原句和上下文，先定观众要辨认的主体、动作或关系。按这个细节取材和构图。需要标注时让标注落在原物上，缩到交付尺寸仍能看清。写实图打开原图看现场是否自然可信，事实性画面用可核对的来源。图与原句相符即可交图。[取材与写实生图](references/material-choice-and-photo-direction.md)
 
-**剪视频时**，沿用用户确认的口播理解标准和 Fred Talk 整体 UI。哪段留人物、哪段上实拍或 UI，素材怎么取景，哪个词上开始动、哪里停、下一镜接什么，都由执行剪辑的模型结合本期原声和实际素材决定。用户指定的镜头、编号或本期风格优先。[当前审美](references/aesthetic-preferences.md)
+**剪视频时**，从整段口播里找一件观众需要亲眼看懂的事，沿用 Fred Talk 用材料讲述、用动作引导视线的剪法。先找能承载这件事的主画面，再按需调用 UI。人物、实拍、照片、录屏和关系图都可占满画面。相邻几句仍在讲同一对象时可以持续跟拍或留稳；出现新的对象、证据或观点时，再安排交接。用户指定的镜头、编号或本期风格优先。[当前审美](references/aesthetic-preferences.md)
 
 ## 从本期原声开始
 
@@ -24,6 +24,8 @@ python -B -X utf8 scripts/ui.py direct -- resume --project "本期工程"
 
 ## 按同一句话，并行查动作和找素材
 
+每个解释段在 `decide` 的 `visual` 里记录本期主体、能直接看见的细节，以及需要按哪些原词发生什么变化。讲事实与操作时打开本期素材，找出承载这句话的部位或动作区间；讲比较时保持同一参照；讲因果、流向或抽象关系时可自绘能显示这种关系的图。观点和情绪可留在人物的表情、手势或一幅恰当的静画上。把“列出要点”“卡片依次出现”落实到看见谁、在做什么、怎样得出这句结论。确实需要看清文字时，把关键原文放大并留出阅读时间。[分镜与试剪字段](references/edit-an-episode.md)
+
 | 要用什么 | 去哪里找 | 怎样选 |
 | --- | --- | --- |
 | 定稿 UI | [组件目录](assets/approved-ui/catalog.json) · [可用图层](assets/approved-ui/index.html) · [字体、配色、边框与字幕规格](assets/approved-ui/style.json) | 根据本句要呈现的内容选择组件和状态。字体、颜色、数字和字幕沿用定稿，实拍、照片和产品界面保留原色。 |
@@ -34,8 +36,10 @@ python -B -X utf8 scripts/ui.py direct -- resume --project "本期工程"
 
 ## 剪进镜头，再连起来看
 
+本机和新电脑都可直接打开[随包交互组件库](assets/approved-ui/live.html)，选择组件、调整状态或换成本期图文。组件也可用 `VideoUI.mount(host, id, props)` 挂入镜头。图库展示的是可取用的组件，成片按本期主体重新定景别、裁切和位置。[离线使用](references/edit-an-episode.md)
+
 选中的动作通过 `choose` 保留原编号，`trial` 调用库内实现，把本期素材 ID 绑到实际槽位。素材视频记源内入出点，镜头变化对到原声触发词，给结果留出看清的时间。动作只覆盖一部分时，换检索说法、查相邻分类，或组合已有动作。确有缺口再补相应变化，可复用的新动作随剪辑入库。[逐镜操作与续修](references/edit-an-episode.md)
 
-在同一工程先连看开头和最难的交接，再按授权范围完成。用手机尺寸核对重点、字幕、剪点和原声。整片用 `deliver` 导出，外部路线用 `register` 登记实际成片。返修用 `resume --at` 找回原句和镜头。验收记录写清实际看过、听过的范围。[制作主流程](references/workflow.md) · [成片理解验收](references/script-visual-planning.md#理解验收在成片里检查不停在计划里)
+在同一工程先连看开头和最难的交接，再按授权范围完成。演示段静音看一次，能否认出主体和变化；手机尺寸原速带声连看，听到原词时目光是否已到对应位置，结果能否看清，下一镜是否接得上。发现需要停下来读一屏字、控件抢过主体或动作暗示了错误关系时，回到该镜重选材料、景别或动作。整片用 `deliver` 导出，外部路线用 `register` 登记实际成片。返修用 `resume --at` 找回原句和镜头。记录实际看过、听过的范围。[制作主流程](references/workflow.md) · [成片理解验收](references/script-visual-planning.md#理解验收在成片里检查不停在计划里)
 
 收到仓库地址用[接入说明](AI-START.md)。旧工程按[原有工程验收](references/shot-acceptance.md)接续。指定原片复刻或研究时用[原片复刻流程](references/reference-replication.md)。各参考片与源码入口见[素材用法](references/video-use-guide.md)和[模块目录](references/module-map.md)。

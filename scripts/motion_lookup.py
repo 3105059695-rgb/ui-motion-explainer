@@ -145,7 +145,8 @@ def search(unit, query=None, folder=None, root=ROOT):
     catalog=Path(settings['catalog']);stat=catalog.stat()
     rows,terms,groups,sections,weights=index(str(catalog),stat.st_mtime_ns,stat.st_size)
     decision=unit['decision']
-    text=query.strip() if query and query.strip() else (unit['quote']+'。'+decision['why'])
+    from episode_visual import search_terms
+    text=query.strip() if query and query.strip() else '。'.join([unit['quote'], decision['why'], *search_terms(decision.get('visual'))])
     result={'source':'personal' if settings['personal_library'] else 'bundled','searched_entries':len(rows),
             'query':text,'folder':folder,'status':'no_match','matches':[]}
     if decision['job']=='keep' and not query and not folder:

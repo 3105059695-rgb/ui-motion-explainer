@@ -28,6 +28,8 @@
 
 ## 3. 理解段落，再编排画面
 
+新片将每个解释段的主体、可见细节、原声触发词和动作写入 `decide` 的 `visual`。选材、检索动作、试剪表和带声对照沿用同一份判断。原声讲过程就呈现可追踪的对象及其变化，讲静态事实就给看清原物的时间。相邻段落用同一主体、共同参照或明确剪点交接。外部剪辑工具也在对应原声位置完成这些动作，把实际渲染的片段接回试剪。旧工程从已有决定接续，新修的解释镜头可补录 `visual`。[字段与时钟](edit-an-episode.md)
+
 按[已定稿的口播理解规范](script-visual-planning.md)通读本期原稿，写明每段观众需要认出、看见或理解什么，保留关键信息与限定。需要 UI 时，按[组件目录](../assets/approved-ui/catalog.json)选编号和状态，把状态变化对到触发它的口播词，把本期实际材料放入相应组件。字体、色值、线框与字幕继承[统一样式](aesthetic-preferences.md#1-统一视觉与用色)。
 
 理解本期口播后，按稿查动作参考与获取本期素材可同步进行。从 `confirmed_workflow.motion_library` 取[可播放目录](../assets/motion-prompt/index.html)和[按用途与编号检索的索引](../assets/motion-prompt/catalog.json)。打开编号可看一个完整周期并拖动时间，按[使用说明](../assets/motion-prompt/使用说明.md)绑定到本期素材。可按编号用 `options --id M061`、`choose`、`watch` 和 `trial`，也可用目录工具的 `search / take / render` 取出可编辑镜头或影片。用本期素材替换原稿字段，保留同一编号。需要新的运动关系时将本期用过的可运行实现连同用途和素材槽放入 `motion-additions/<动作名>/`，普通续剪与试剪会自动收取并写回编号。也可用 `options` 或 `capabilities list/search/inspect` 查原有候选。对选中的动作，从连续参考中看清起态、触发、过程、结果和交接。素材按上一节记录来源、有效区间和可见依据。选好动作并核对素材后，在同一工程对齐原声试剪。可组合事件使用 `events scaffold/validate/build`，具体历史查询见[选用接口](selection-workflow.md)。

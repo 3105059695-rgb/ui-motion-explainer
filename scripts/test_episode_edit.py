@@ -8,6 +8,7 @@ from unittest.mock import patch
 import editing_library as library
 import episode_edit as edit
 import episode_media as media
+import episode_visual as visual
 import reference_edits as edits
 
 
@@ -25,7 +26,45 @@ class ScriptLedEdits(unittest.TestCase):
 
     def decide(self):
         edit.decide(self.board,{'synopsis':'同一个方向需要同一坐标。','units':[
-            {'id':'U001','job':'keep','why':'人能说清方向。'},{'id':'U002','job':'compare','why':'两个位置要叠在同一坐标。'}]})
+            {'id':'U001','job':'keep','why':'人能说清方向。'},
+            {'id':'U002','job':'compare','why':'两个位置要叠在同一坐标。',
+             'visual':{'source':'graphic','subject':'同一张坐标图','detail':'沿相同横轴比较两个点'}}]})
+
+    def test_new_explanations_use_visible_detail_but_old_projects_resume(self):
+        plan={'synopsis':'找准方向','units':[{'id':'U002','job':'focus','why':'用列表展示。'}]}
+        with self.assertRaisesRegex(ValueError,'visual'):
+            edit.decide(self.board,plan)
+        old=copy.deepcopy(self.board)
+        old.pop('visual_direction')
+        edit.decide(old,plan)
+        self.assertEqual(old['units'][1]['decision']['job'],'focus')
+        self.decide()
+        self.assertEqual(self.first['decision']['job'],'keep')
+        self.assertEqual(self.second['decision']['visual']['cues'],[])
+
+    def test_adjacent_words_can_share_one_unbroken_shot(self):
+        plan={'synopsis':'同一视点','join':[['U001','U002']],
+              'units':[{'id':'U001','job':'keep','why':'同一个人继续说明'}]}
+        edit.decide(self.board,plan,self.folder/'talk.txt')
+        self.assertEqual(len(self.board['units']),1)
+        self.assertEqual(self.board['units'][0]['quote'],'先问方向。再比较两个位置。')
+        self.assertEqual(self.board['units'][0]['span']['end'],self.second['span']['end'])
+
+    def test_cues_follow_current_words_and_allow_deliberate_holds(self):
+        direction=visual.direction({'source':'material','subject':'锅内的汤',
+            'detail':'从静止到冒泡','cues':[{'phrase':'沸腾','action':'气泡升起'},
+                                      {'phrase':'关火','action':'锅底火焰熄灭'}]},'等水沸腾再关火。')
+        rows=[{'phrase':'沸腾','at':.2,'progress':0},{'phrase':'关火','at':1.4,'progress':1}]
+        points=visual.trial_points(direction,rows,2,True)
+        self.assertEqual(visual.motion_clock([[p['progress'],p['at']] for p in points],2)['anchors'],
+                         [[0,0],[0,.2],[1,1.4],[1,2]])
+        self.assertNotIn('progress',visual.trial_points(direction,rows,2,False)[0])
+        with self.assertRaisesRegex(ValueError,'顺序'):visual.direction(direction,'先关火，后沸腾。')
+        for bad in (rows[::-1], [{**rows[0],'at':-1},rows[1]], [rows[0],{**rows[1],'at':2}]):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):visual.trial_points(direction,bad,2,True)
+        with self.assertRaisesRegex(ValueError,'素材槽'):visual.check_picture(direction,False,False)
+        with self.assertRaisesRegex(ValueError,'连续画面'):visual.check_picture(direction,True,True)
+        visual.check_picture({**direction,'cues':[]},True,True)
 
     def test_script_precedes_choices_and_all_submissions_have_jobs(self):
         status=edit.status(self.folder,self.board)

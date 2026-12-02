@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 
 import editing_library as lib
+import episode_visual
 import motion_lookup
 from edit_session import plan_lock, write_atomic
 from reference_edits import digest, read
@@ -61,7 +62,7 @@ def initialise(folder, script, presenter=None):
         if not units:
             raise ValueError('口播稿为空。')
         board = {'schema':'ui-motion-fusion/episode@1','script_sha256':digest(script),'script':relative(folder,script),
-                 'synopsis':None,'units':[{**u,'revision':0} for u in units], 'outputs':[], 'references':{},
+                 'visual_direction':1,'synopsis':None,'units':[{**u,'revision':0} for u in units], 'outputs':[], 'references':{},
                  'source_media':relative(folder,presenter) if presenter else None}
         write_atomic(folder/STATE,board)
 
@@ -121,8 +122,32 @@ def guarded(board, key, rev=None):
     return u
 
 
-def decide(board, data):
+def join_units(board, groups, script):
+    if not isinstance(groups, list) or not script or digest(script) != board['script_sha256']:
+        raise ValueError('合镜需要本工程已登记的原稿和一组相邻原句编号。')
+    original = Path(script).read_text(encoding='utf-8-sig')
+    used = set()
+    for ids in groups:
+        if not isinstance(ids, list) or len(ids) < 2 or not all(isinstance(k,str) for k in ids):
+            raise ValueError('join 每组填写两个或更多相邻原句编号。')
+        first = unit_for(board, ids[0])
+        start = board['units'].index(first)
+        units = board['units'][start:start+len(ids)]
+        if [u['id'] for u in units] != ids or used.intersection(ids) or any(u.get('decision') for u in units):
+            raise ValueError('请在选材前按原文顺序合并连续原句，每条原句仅用一次。')
+        for left, right in zip(units,units[1:]):
+            if original[left['span']['end']:right['span']['start']].strip():
+                raise ValueError('两段之间含独立的标记或其他文字，请保留各自的原句范围。')
+        used.update(ids)
+        end = units[-1]['span']['end']
+        board['units'][start:start+len(ids)] = [{**first, 'quote':original[first['span']['start']:end],
+            'span':{'start':first['span']['start'],'end':end}}]
+
+
+def decide(board, data, script=None):
     synopsis = words(data.get('synopsis') or board['synopsis'],'整段的核心问题和回答')
+    if data.get('join'):
+        join_units(board, data['join'], script)
     for key, parts in data.get('split',{}).items():
         u=unit_for(board,key)
         if (u.get('decision') or not isinstance(parts,list) or len(parts)<2 or
@@ -143,6 +168,9 @@ def decide(board, data):
         if row.get('job') not in JOBS:
             raise ValueError('job 应为 '+', '.join(JOBS))
         d = {'job':row['job'],'why':why}
+        visual = row.get('visual', (u.get('decision') or {}).get('visual') if row['job'] != 'keep' else None)
+        if visual is not None or (board.get('visual_direction') and row['job'] != 'keep'):
+            d['visual'] = episode_visual.direction(visual, u['quote'])
         if 'seconds' in row:d['seconds']=interval(row['seconds'])
         if row.get('proof'):d['proof']=True
         if d!=u.get('decision'):
@@ -185,7 +213,10 @@ def choices(board, u, ident=None, offset=0, query=None, folder=None, recipes_onl
 
 def check_motion_order(unit,card):
     if card.get('verified_order'):
-        for text in (unit['quote'],unit['decision']['why']):
+        actions = [c['action'] for c in unit['decision'].get('visual', {}).get('cues', [])]
+        for text in (unit['quote'], unit['decision']['why'], '，然后'.join(actions)):
+            if not text:
+                continue
             conflict=motion_lookup.reversed_order(motion_lookup.requested_order(text),card['verified_order'])
             if conflict:
                 raise ValueError('本句需要'+' → '.join(conflict['requested'])+'，编号 '+card['id']+' 的实际顺序为'+' → '.join(conflict['implemented'])+'。可继续查库或记录缺少的动作。')
@@ -318,7 +349,7 @@ def status(folder, board, shot=None, at=None, offset=0, quote_offset=0):
                 'exported':exported,'completed':False,'pending':['read-script','select','current-material-trial'],
                 'original_voice':'有可用的听审工具时实际听原声。只支持文字或图像的窗口使用原始音轨、已对齐字幕与播放器继续剪，交付登记听审受限。直接把音频送入不支持音频的模型会中断该窗口。',
                 'units':rows,'next_offset':following,'next_quote_offset':continuation,
-                'next':'读完本页原句及后续页。direct -- decide --project P --file 判断.json。格式见 references/edit-an-episode.md。'}
+                'next':'读完整稿再 decide。每个解释段在 visual 里写本期主体、可见细节，以及需要时的原话与动作；留人物原声可用 keep。格式见 references/edit-an-episode.md。'}
     issues={u['id']:gaps(folder,board,u) for u in board['units']}
     pending={k:v for k,v in issues.items() if v}
     last=board['outputs'][-1] if board['outputs'] else None

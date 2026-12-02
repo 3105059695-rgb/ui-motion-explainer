@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "name": "ui-motion-fusion",
-  "version": "2026.11.24.4",
+  "version": "2026.12.02.1",
   "resources": {
     "required_modules": [
       "source-study",
@@ -17,7 +17,7 @@
       "apple-kinetic-promo",
       "fredtalk-library"
     ],
-    "active_document_links": 371,
+    "active_document_links": 376,
     "fredtalk_active_public_sources_verified": 243,
     "historical_fred_visual_anchors": 3,
     "default_ui_direction": "approved-body-default-20261028",
@@ -47,8 +47,8 @@
     },
     {
       "path": "AI-START.md",
-      "size": 846,
-      "sha256": "c87ece75e540e9ad0731b1d49df93028be2a06b4db88120978e7c22a42aa8b1f"
+      "size": 1117,
+      "sha256": "342d499151a3be57184a3ca3fe95969d94aa76c7dadac6d770ba0a32768fc27c"
     },
     {
       "path": "CREDITS.md",
@@ -72,8 +72,8 @@
     },
     {
       "path": "README.md",
-      "size": 7848,
-      "sha256": "047c07dd24e144deca51cc27c8b40df5cbb41e0f3d33eae0bdd38f8b023f096e"
+      "size": 8194,
+      "sha256": "ae72e3a3ec69e384d673dbe0ba6d0c87961ce289ab37b1d53198b60cb82fb904"
     },
     {
       "path": "SKILL.legacy.md",
@@ -82,8 +82,8 @@
     },
     {
       "path": "SKILL.md",
-      "size": 4861,
-      "sha256": "0ce875e173fb0d030c0e5788851398cdad1cdf90bd213804f270f3b6927d5175"
+      "size": 6274,
+      "sha256": "28a2310a43733e169e0c147d6e67fb624d87fd4813dcab135da040bc12426cbd"
     },
     {
       "path": "START-HERE.md",
@@ -93,12 +93,12 @@
     {
       "path": "VERSION",
       "size": 13,
-      "sha256": "7d12edd3145aec9cb0c50a6c18a641d0fb46e3835b50ae5598894efebdde0fac"
+      "sha256": "bf7d5120d6a32aed9a3ec8ec48a20866d399697667e7f6db87ebbd4ec6301ffa"
     },
     {
       "path": "agents/openai.yaml",
-      "size": 252,
-      "sha256": "a1b94dad6dfb7e29f83fdd5ea172e0f6e201fcbfd5818563013812c7ec746f24"
+      "size": 322,
+      "sha256": "32afffc8c8cfc14913a65b89bcae88e2e1e844a39a3c6c086eb6fd28f7ee2d57"
     },
     {
       "path": "assets/adu-reference/all-visual-contact-sheet.jpg",
@@ -4982,8 +4982,13 @@
     },
     {
       "path": "assets/approved-ui/index.html",
-      "size": 91090,
-      "sha256": "b8889e3a236cddeabc7e411632d76d4d6061129260cc8d7c181856a8650ff4d2"
+      "size": 91151,
+      "sha256": "ae6232f0b016ce888935441fff9f329987b42340faa196332572a4d5f40ad1e3"
+    },
+    {
+      "path": "assets/approved-ui/live.html",
+      "size": 4712,
+      "sha256": "b9cf878f41e05cf21017bf5ea4b148333656b91a84594cd95ad26fc496ab28de"
     },
     {
       "path": "assets/approved-ui/portrait-examples.jpg",
@@ -34931,6 +34936,11 @@
       "sha256": "91700ac101a3ce497dffcae30d09459fa6e8b3e551f854c765baf53a3e8e6624"
     },
     {
+      "path": "assets/motion-prompt/narration-clock.js",
+      "size": 453,
+      "sha256": "7826b7bf6c08cd607dbf033435fbfea3e864f186e26767e0a1e9b6a1f5a1ba89"
+    },
+    {
       "path": "assets/motion-prompt/packs/artstyle/pack.js",
       "size": 1350830,
       "sha256": "10e818ae1642c34050221531b2a3326e2f6252c78780a3caebad38b71bc2ecd6"
@@ -36637,8 +36647,8 @@
     },
     {
       "path": "assets/motion-prompt/入库.py",
-      "size": 31699,
-      "sha256": "b887bf98fda4cbd4cc0bbad7cef4498e41860188733dd514d8b27591c4d25906"
+      "size": 32285,
+      "sha256": "2276001a829fa2b0a129c1caeabd0cb302297945ec7ec489d28dfb6e2b3278b5"
     },
     {
       "path": "assets/motion-prompt/动作目录.html",
@@ -38697,8 +38707,8 @@
     },
     {
       "path": "assets/reference-edits/player.js",
-      "size": 14436,
-      "sha256": "d44c308366ca3495a9beb0493eddd26c9d42cde62b1d628f7005882d4d1ae652"
+      "size": 14531,
+      "sha256": "005bacc4586ffacce6d818132a447bbc1efac86b1eadabb92cef41d4627ca64c"
     },
     {
       "path": "assets/reference-edits/recipes.json",
@@ -39022,8 +39032,8 @@
     },
     {
       "path": "assets/semantic-motion/study.html",
-      "size": 5085,
-      "sha256": "64c43a7683f74b41e4bd45ae69b79c4cb522ebf02f223f9cc8aceecb880e0656"
+      "size": 5142,
+      "sha256": "b6daaeb504a79d0ca9c4a5890d360ac8cfb07f113acc78375761eec51ceb9936"
     },
     {
       "path": "assets/semantic-motion/theme.css",
@@ -39357,8 +39367,8 @@
     },
     {
       "path": "references/aesthetic-preferences.md",
-      "size": 4259,
-      "sha256": "93e7e541efd572d1855be511df69ffdf734e7ea0b677f58d45c47e1dc6ad5eb3"
+      "size": 4832,
+      "sha256": "878a8808cf5affcea3296aca4a166e43150a893ff103195e78ba3f3d2d088a32"
     },
     {
       "path": "references/aigc-assets.json",
@@ -39417,8 +39427,8 @@
     },
     {
       "path": "references/edit-an-episode.md",
-      "size": 10270,
-      "sha256": "f955c8c8fa4527a731738288bc1befa3f5e7fcab8470cb0fa48bd5801acf4126"
+      "size": 12385,
+      "sha256": "a0dff90b0b87c4cedd3c07c06368f6175d8bd3d3008ff68d2f9b190f85500a4f"
     },
     {
       "path": "references/editing-lessons.md",
@@ -39867,8 +39877,8 @@
     },
     {
       "path": "references/material-choice-and-photo-direction.md",
-      "size": 5993,
-      "sha256": "347354c81bb06df3e0d08576a8ec22024bceb2cd48dc4f74acbfc3fe7a657482"
+      "size": 6415,
+      "sha256": "e531bef5c5a00131b413315d5520912f447900cb0c58f6c4d75503ca6d91ab74"
     },
     {
       "path": "references/mechanisms.md",
@@ -39957,8 +39967,8 @@
     },
     {
       "path": "references/script-visual-planning.md",
-      "size": 43362,
-      "sha256": "ddf8a07306e58b45368b023bd285bc0b91df5ef07a6c6128de31ac72396cdc83"
+      "size": 43863,
+      "sha256": "1de28d6d18ca4f3d1bb2b5d5432e6785c6789badd430b1a103c1cc982dc629f6"
     },
     {
       "path": "references/selection-workflow.md",
@@ -40032,8 +40042,8 @@
     },
     {
       "path": "references/workflow.md",
-      "size": 11371,
-      "sha256": "d6f2d6d4bdd9ea390273bedf93d40526bff0766ecfa95f402d1b6fed08e93f17"
+      "size": 11933,
+      "sha256": "c628caba5cae04e26f6d5b1c51f43c683aabe4544b95562d82894b40717713c2"
     },
     {
       "path": "references/导演指南_研究依据与补丁说明.md",
@@ -40117,18 +40127,18 @@
     },
     {
       "path": "scripts/episode_commands.py",
-      "size": 8559,
-      "sha256": "5e57eb028914f9e3d05a1fb6e64527cd67234a6167aa6c6ac940af33920abb25"
+      "size": 8909,
+      "sha256": "187a80bcba5d5c955670ae3fb44bea66a2a3e715f1f7255a777e07ddfce09601"
     },
     {
       "path": "scripts/episode_edit.py",
-      "size": 19073,
-      "sha256": "0beb952d3d83ba9aa5e5849de9e1814043131a918b5bd6811558725515be07a8"
+      "size": 21065,
+      "sha256": "305a31558a3d7455e3331650cb38901aecb67801fd058893ce53b4f6bbdb768d"
     },
     {
       "path": "scripts/episode_example.py",
-      "size": 2859,
-      "sha256": "d313648b38495c50ee8e013072cb47ad785d5b67b030bf68eef7a378349bc53c"
+      "size": 3104,
+      "sha256": "43bd0847a8dc783104e4a33670e1ff6c3c898a3bdd72750f20753fcaaab79f67"
     },
     {
       "path": "scripts/episode_export.py",
@@ -40137,8 +40147,8 @@
     },
     {
       "path": "scripts/episode_media.py",
-      "size": 20804,
-      "sha256": "395a3134c69463dcb3dbd64327a2672349a4648f30474f3f19d1594939597e50"
+      "size": 22859,
+      "sha256": "da09ad266ce97566b914beffa9a5da836883390a772b4e065f71900d595cccef"
     },
     {
       "path": "scripts/episode_proofs.py",
@@ -40149,6 +40159,11 @@
       "path": "scripts/episode_revision.py",
       "size": 2700,
       "sha256": "3bde19121cc82e32f033d148f598bdf51fbf8f4424997b5df5760ad29b32aeb8"
+    },
+    {
+      "path": "scripts/episode_visual.py",
+      "size": 4923,
+      "sha256": "bf2c267471696906ea095356582ae087c144a3c5839b27f831acf124efd7daa1"
     },
     {
       "path": "scripts/export_qiaomu_fonts.py",
@@ -40217,8 +40232,8 @@
     },
     {
       "path": "scripts/motion_lookup.py",
-      "size": 10873,
-      "sha256": "b0dcea63440b54b57ced16b900978b1f45a370a6902c44d7b790eeb129eee9f7"
+      "size": 10963,
+      "sha256": "b915dd45994eaf363ce85b6877494a78ae6e1f4a58237e40d73674184e4d3925"
     },
     {
       "path": "scripts/new_project.py",
@@ -40227,8 +40242,8 @@
     },
     {
       "path": "scripts/numbered_motions.py",
-      "size": 6529,
-      "sha256": "f09424a2d599ddf0f6bbd74db7b2cf8780fec3a0b8a429289d44ad239f8b929a"
+      "size": 6771,
+      "sha256": "4d481be9952e71a47c5b81d4cfb16a7414b5ccb99c2817bf2e90b882779fef12"
     },
     {
       "path": "scripts/package.py",
@@ -40262,8 +40277,8 @@
     },
     {
       "path": "scripts/reference_edits.py",
-      "size": 43842,
-      "sha256": "4766d28feb7f174bf8400575bff0e9c618f691afa895aecf8c959190c91ac651"
+      "size": 44411,
+      "sha256": "1fb325f862c3101e05b460ac649f35545ff4f846c4cc5c2bff3faeef08ec6efe"
     },
     {
       "path": "scripts/reference_film.py",
@@ -40287,8 +40302,8 @@
     },
     {
       "path": "scripts/release_manifest.py",
-      "size": 15672,
-      "sha256": "376fe0be51fa6096779d91b730ff0770e9312253dddbe1ec5bfd6b3277e2f0b8"
+      "size": 15908,
+      "sha256": "76ebe82040d5a25a4b5e6b120e851a0aed5410745b73d59269c0dfb1c8701085"
     },
     {
       "path": "scripts/render.py",
@@ -40367,8 +40382,8 @@
     },
     {
       "path": "scripts/style_registry.py",
-      "size": 54486,
-      "sha256": "7f41ea658fe069793dabdac355c4e6e3f8c61adbb3f8292d9596fb4123cee5e5"
+      "size": 54640,
+      "sha256": "435c6e80ea66cf2141f54c63e8cd28fabdd395c4a89177d77f445f335f15b186"
     },
     {
       "path": "scripts/test_aigc_assets.py",
@@ -40412,8 +40427,8 @@
     },
     {
       "path": "scripts/test_episode_edit.py",
-      "size": 7493,
-      "sha256": "29106c68405d6192a19560a6e5804293332b3d2e50d4d8b99f0462d9a4eec3ad"
+      "size": 10145,
+      "sha256": "9b57d452b70e8dbd24a6832cfc625a19702875bd8e5d145c6cdd883e756abc2d"
     },
     {
       "path": "scripts/test_event_audio.py",
