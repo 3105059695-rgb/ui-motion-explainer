@@ -5,12 +5,13 @@ import re
 import tempfile
 from urllib.parse import quote
 
-import edit_session
-import episode_edit
+import project_io as edit_session
+import project_io as episode_edit
+import fred_plan
 import pair_render
 import solo_runtime
 import solo_story
-from reference_edits import digest
+from project_io import digest
 
 STATE = 'solo-edit.json'
 SCHEMA = 'ui-motion-fusion/solo/1'
@@ -59,15 +60,19 @@ def summary(folder,state,at=None):
 def review_page(rev,out,cues,shots):
     items=[]
     for c in cues:
-        group=[s for s in shots if s['cue']==c['id']]
+        group=[s for s in shots if s['cue']==c['id'] or any(b['cue']==c['id'] for b in s.get('beats',[]))]
         overlap=[s for s in shots if s['start_ms']<c['end_ms'] and s['end_ms']>c['start_ms']]
         parts=' · '.join(s['component'] for s in group)
         if not group and overlap:
             parts='相邻插镜 · '+' / '.join(dict.fromkeys(s['component'] for s in overlap))
         # A full-cover insert may span earlier narration. Keep each sentence separately seekable.
-        items.append(dict(text=c['text'],start=c['start_ms'],
-                          parts=parts,
-                          detail='  /  '.join(f"{s['trigger_ms']/1000:.2f}s  「{s['anchor']}」 → {s['label']}" for s in group)))
+        details=[]
+        for s in group:
+            if s.get('beats'):
+                details.extend(f"{b['at']/1000:.2f}s  「{b['anchor']}」" for b in s['beats'] if b['cue']==c['id'])
+            else:
+                details.append(f"{s['trigger_ms']/1000:.2f}s  「{s['anchor']}」 → {s['label']}")
+        items.append(dict(text=c['text'],start=c['start_ms'],parts=parts,detail='  /  '.join(details)))
     template=Path(__file__).resolve().parents[1]/'assets/approved-ui/solo-review.html'
     path=rev/'review.html'
     payload=dict(items=items,movie=quote(out.name) if out.parent==rev else out.as_uri())
@@ -170,9 +175,10 @@ def fetch(folder,shots,args,excluded):
     from solo_materials import obtain
     pool={}
     missing=[]
-    for shot in shots:
+    slots=[slot for item in shots for slot in [item,*item.get('objects',[])]]
+    for shot in slots:
         for field,target in [('query','asset'),('after_query','after_asset')]:
-            name=shot[field]
+            name=shot.get(field)
             if not name:
                 continue
             settings=dict(name) if isinstance(name,dict) else dict(query=name)
@@ -182,7 +188,7 @@ def fetch(folder,shots,args,excluded):
                                  online=args.online,exclude=excluded)
             asset=pool[key]
             if asset is None:
-                missing.append(f"第 {shot['cue']} 句缺少「{settings['query']}」的可用素材。")
+                missing.append(f"缺少「{settings['query']}」的可用素材。请查找实物、替换关键词或改用有来源的图片。")
                 continue
             p=Path(asset['path']).resolve()
             if not p.is_relative_to((folder/'materials').resolve()) or digest(p)!=asset['sha256']:
@@ -203,6 +209,18 @@ def command(args):
         raise ValueError('此目录已有旧工程或双片工程，续剪用 resume，重剪请建立子目录。')
     with edit_session.plan_lock(folder):
         return locked(folder,args)
+
+
+def flat_source(source, talk):
+    """Only auto-cover a demonstrably blank audio carrier, never infer faces from cuts."""
+    if 'width' not in talk:
+        return False
+    for fraction in (.1,.35,.65,.9):
+        pixels=pair_render.run('ffmpeg','-nostdin','-v','error','-ss',str(talk['duration_ms']*fraction/1000),
+                               '-i',source,'-an','-frames:v','1','-vf','scale=48:28,format=gray','-f','rawvideo','pipe:1')
+        if len(pixels)!=48*28 or max(pixels)-min(pixels)>4:
+            return False
+    return True
 
 
 def locked(folder,args):
@@ -242,7 +260,8 @@ def locked(folder,args):
         raise ValueError('重新校时后句号可能改变，请传入复核后的 --edit 或空对象重新规划。')
     edits=load(args.edit) if args.edit else old.get('edits',{})
     mode=args.captions or old.get('captions','auto')
-    presenter=not args.no_presenter if args.no_presenter is not None else old.get('presenter',True)
+    presenter=not args.no_presenter if args.no_presenter is not None else (
+        old['presenter'] if 'presenter' in old and not args.refresh else not flat_source(source,talk))
     exclusions=list(dict.fromkeys(old.get('excluded',[])+args.exclude))
     if any(not re.fullmatch(r'[a-f0-9]{64}',x) for x in exclusions):
         raise ValueError('--exclude 需要图片内容指纹 SHA-256。')
@@ -266,7 +285,7 @@ def locked(folder,args):
         for i,line in enumerate(rows,1):
             f.write(f"{i}\n{stamp(line['start_ms'])} --> {stamp(line['end_ms'])}\n{line['text']}\n\n")
     try:
-        shots,warnings=solo_story.storyboard(cues,talk['duration_ms'],edits,presenter)
+        shots,warnings=fred_plan.plan(cues,talk['duration_ms'],edits,presenter)
     except ValueError as error:
         if args.edit:
             raise
@@ -275,6 +294,8 @@ def locked(folder,args):
     # Keep the director's worksheet small, even when there are thousands of ASR tokens.
     state['brief']=str(rev/'brief.json')
     edit_session.write_atomic(rev/'brief.json',dict(differences=alignment.get('differences',[]),
+        fred=fred_plan.look(),direction=fred_plan.analyze([c['text'] for c in cues]),warnings=warnings,
+        chains=[dict(family=s['family'],title=s['label'],beats=s['beats']) for s in shots if 'beats' in s],
         cues=[dict(id=c['id'],text=c['text'],start_ms=c['start_ms'],end_ms=c['end_ms'],
                    proposed=[s for s in shots if s['cue']==c['id']]) for c in cues]))
     if args.plan_only:
@@ -290,9 +311,9 @@ def locked(folder,args):
     if args.collect_only:
         return save('collected','逐张核实画面、署名与授权后再继续 solo。错图用 --exclude 或换词。')
     seconds=talk['duration_ms']/1000
-    if seconds>=12 and not state['materials']:
+    if seconds>=12 and not state['materials'] and any(s['kind']!='native' for s in shots):
         warnings.append('本次没有取回实物素材。检查每一段操作、比喻和例证是否已有原画支持，连续纯面板须重新选材。')
-    if max(s['end_ms']-s['start_ms'] for s in shots)>8500:
+    if any(s['end_ms']-s['start_ms']>8500 and not s.get('beats') for s in shots):
         warnings.append('存在较长的单个插镜，检查是否需要补拍、切换观察部位或回到人物。')
     if len(shots)>=3 and len({s['component'] for s in shots})==1:
         warnings.append('全程只用了一种组件，请核对是否把不同原意套成同一种画面。')

@@ -17,6 +17,7 @@ import sysconfig
 MODELS = {'small': 490, 'base': 150, 'tiny': 80, 'medium': 1540}
 PACKAGES = {
     'Pillow': ('PIL', 'Pillow>=10,<13', 15),
+    'numpy': ('numpy', 'numpy>=1.24,<3', 25),
     'playwright': ('playwright', 'playwright>=1.50,<2', 60),
     'faster-whisper': ('faster_whisper', 'faster-whisper>=1.1,<2', 200),
 }
@@ -201,6 +202,14 @@ def activate(report: dict) -> None:
         os.environ['PATH'] = os.pathsep.join(dict.fromkeys([*locations, *previous]))
     if report.get('browser'):
         os.environ['UI_MOTION_BROWSER'] = report['browser']
+
+
+def activate_media_tools() -> dict:
+    """Expose FFmpeg and installed Python libraries for pair, without requiring ASR or a browser."""
+    libraries = _libraries()
+    report = {'libraries': str(libraries), **_media_tools(libraries)}
+    activate(report)
+    return report
 
 
 def _run(args, libraries):

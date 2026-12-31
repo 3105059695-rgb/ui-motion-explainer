@@ -1,31 +1,35 @@
-"""Optional timed dialogue, using the same type and spacing as the UI gallery."""
-import json
+"""Optional dialogue overlay. Read the bundled variable font without any browser."""
 from pathlib import Path
 
 
-STYLE = Path(__file__).resolve().parents[1] / 'assets/approved-ui/style.json'
+FONT = Path(__file__).resolve().parents[1] / 'assets/modules/director/assets/studio/fonts/NotoSansSC.ttf'
+
+
+def subtitle_font(size):
+    try:
+        from PIL import ImageFont
+    except ImportError as exc:
+        raise ValueError('烧录字幕需要 Pillow。保留 SRT 时可移除 --captions。') from exc
+    if not FONT.is_file():
+        raise ValueError('缺少随包字体 NotoSansSC.ttf，请恢复完整技能包。')
+    try:
+        font = ImageFont.truetype(str(FONT), size)
+        font.set_variation_by_axes([700])
+        return font
+    except (AttributeError, OSError, ValueError) as exc:
+        raise ValueError('无法读取随包字体 NotoSansSC.ttf，请检查 Pillow 的 FreeType 支持和字体文件。') from exc
 
 
 def track(folder, cues, width, height):
-    try:
-        from PIL import Image, ImageDraw, ImageFont
-    except ImportError as error:
-        raise ValueError('烧录字幕需要 Pillow。也可保留 SRT，移除 --captions 后导出。') from error
-    style = json.loads(STYLE.read_text(encoding='utf-8'))
-    fonts, colors, frame = style['字体'],style['颜色'],style['竖屏']
     scale = min(width/1080,height/1080 if width>=height else height/1920)
     def px(value):
         return max(1,round(value*scale))
-    size, weight = fonts['字幕'][1], fonts['字幕'][0]
-    font = ImageFont.truetype(str(STYLE.parent/fonts['文件']), px(size))
-    if hasattr(font, 'set_variation_by_axes'):
-        try:
-            font.set_variation_by_axes([weight])
-        except (OSError,ValueError):
-            pass
-    dx,dy = (px(style['字幕'][name]) for name in ('左右内边距','上下内边距'))
-    baseline = height - (px(frame['字幕距底']) if height>width else px(80))
-    available = width - px(2*frame['左右留白']) - 2*dx
+    size = 60
+    font = subtitle_font(px(size))
+    from PIL import Image, ImageDraw
+    dx,dy = px(21),px(11)
+    baseline = height - px(250 if height>width else 80)
+    available = width - px(160) - 2*dx
     instructions = ['ffconcat version 1.0']
     def add(name, ms):
         instructions.extend([f'file {name}', 'option framerate 1000', f'duration {ms/1000:.3f}'])
@@ -53,18 +57,17 @@ def track(folder, cues, width, height):
                         n -= 1
                 lines.append(text[:n].strip())
                 text = text[n:].lstrip()
-                if len(lines) > style['字幕']['行数上限']:
+                if len(lines) > 2:
                     raise ValueError(f'第 {i} 句超过两行，请按真实停顿拆分字幕或保留独立 SRT。')
         image = blank.copy()
         draw = ImageDraw.Draw(image)
         body = '\n'.join(lines)
-        options = dict(font=font, align='center', spacing=px(style['字幕']['行间距']))
+        options = dict(font=font, align='center', spacing=px(5))
         x0,y0,x1,y1 = draw.multiline_textbbox((0,0),body,**options)
         w,h = x1-x0+2*dx,y1-y0+2*dy
         left,top = (width-w)//2,band-h
-        draw.rounded_rectangle((left,top,left+w,band-1), radius=px(style['线框']['字幕圆角']),
-                               fill=colors['主字和外框'])
-        draw.multiline_text((left+dx-x0,top+dy-y0),body,fill=colors['白底'],**options)
+        draw.rounded_rectangle((left,top,left+w,band-1), radius=px(10), fill='#0B0B0F')
+        draw.multiline_text((left+dx-x0,top+dy-y0),body,fill='#FFFFFF',**options)
         filename = f'c{i}.png'
         image.save(folder/filename)
         add(filename,cue['end_ms'] - cue['start_ms'])

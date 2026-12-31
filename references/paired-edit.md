@@ -1,19 +1,22 @@
 # 口播与演示一起剪
 
-主片决定画幅、进度和原声。演示提供证据。保留讲述的顺序、条件、否定和关键数字。只有原片和稿件时用[单片工作流](../SKILL.md)。仅要求诊断、只出图、只写稿、只配音、明确说不剪或只开发网页时，按请求交付，不启动合成。
+有带声主片和单独的演示视频时用 `pair`。主片决定画幅、进度和原声。逐句找能证明操作和结果的演示画面，保留讲述的顺序、条件、否定和关键数字。只有原片和稿件时用[单片工作流](solo-edit.md)。仅要求诊断、只出图、只写稿、只配音、明确说不剪或只开发网页时，按请求交付，不启动合成。
 
 ## 先核对两端
 
-在技能根目录运行，路径可换成绝对路径。用独立工程目录。推荐方形像素 H.264/AAC MP4，主片要有原声。准备 Python 3.10+、包含 libx264 的 FFmpeg 和 ffprobe。可选烧录字幕用 Pillow。没有联网、云端识别或生成依赖。
+在技能根目录运行，路径可换成绝对路径。为双片使用独立工程目录。推荐方形像素 H.264/AAC MP4，主片要有原声。准备 Python 3.10+、包含 libx264 和 AAC 的 FFmpeg 与 ffprobe。双片合成无需语音模型或浏览器驱动，离线工作台可以用系统浏览器打开。可选的字幕烧录需要 Pillow 和随包 Noto Sans SC 字体。
 
 ```sh
-python -B -X utf8 scripts/ui.py direct -- pair --check
-python -B -X utf8 scripts/ui.py direct -- pair --project "双片工程" --source "主讲.mp4" --demo "操作.mp4" --srt "主讲.srt" --demo-srt "操作.srt"
+python -B -X utf8 scripts/ui.py pair --check
+python -B -X utf8 scripts/ui.py pair --check --captions
+python -B -X utf8 scripts/ui.py pair --project "双片工程" --source "主讲.mp4" --demo "操作.mp4" --srt "主讲.srt" --demo-srt "操作.srt"
 ```
 
-本期对白、原片和目标观众决定用哪些动作。逐句看演示里实际发生的事情，找触发前状态、操作时刻、能看清的结果。说明类视觉可先用[组件和编号动作](edit-an-episode.md)渲染本期材料，明确标作示意并用作演示输入。操作教学采用真实演示。无需切换的句子保留主片。
+仍支持 `scripts/ui.py direct -- pair`。命令会读取本机已安装的媒体工具与 Python 依赖。如有多个版本，可用 `UI_MOTION_FFMPEG` 和 `UI_MOTION_FFPROBE` 指向可执行文件。
 
-- 没有主片 SRT 时省略 `--srt`，返回 `needs-timing`。先听原声，用已有转写能力取得并校准字幕，再对同一工程补传 `--srt`。不要用字数均分。脚本不内置语音识别。
+逐句看演示里实际发生的事情，找触发前状态、操作时刻和能看清的结果。讲解抽象概念时，可以先用 FredTalk 把本期原理渲染成演示片，明确标示为示意。实操教学采用真实演示。无需切换的句子保留主片。
+
+- 没有主片 SRT 时省略 `--srt`，返回 `needs-timing`。先听原声，可使用单片流程取得并校准原稿字幕，再对同一双片工程补传 `--srt`。不要用字数均分。双片命令不会自动启动语音识别。
 - 无演示字幕可省略 `--demo-srt`。在工作台播放演示找真实动作，再按原句设入点。两条 SRT 均按各自原片计时，时间不能重叠或越过片尾。
 - 两边都有字幕时，唯一、可辨认的对应句才自动试配。重复、近似、数字冲突、否定、条件或改口等留待复核或不选。看不到实际变化时退回核对。匹配缺失时仅保留主片，仍须检查是否遗漏必要操作。
 - 手机看宽屏操作时，程序会按局部像素变化试框，画面滚动、鼠标移动或加载时可能偏离。逐段检查，取景要同时容纳触发位置和结果。必要时拆成两个剪点。
@@ -23,11 +26,11 @@ python -B -X utf8 scripts/ui.py direct -- pair --project "双片工程" --source
 打开返回的 `pair-review.html`，两边分别找入点，试听并框选。`full` 用整幅演示，`split` 同时保留讲者和演示，`focus` 放大操作区。宽屏局部放入竖屏时可同时看到上方原位置和下方放大细节。工作台试播核对两端时间，实际排版以导出的 MP4 为准。逐个确认或移除待核项，保存剪点。浏览器无法播放某种编码时先转为可播放的 MP4，再用新工程核对。
 
 ```sh
-python -B -X utf8 scripts/ui.py direct -- pair --project "双片工程" --cuts "剪点.json" --captions --out "试剪.mp4"
+python -B -X utf8 scripts/ui.py pair --project "双片工程" --cuts "剪点.json" --captions --out "试剪.mp4"
 python -B -X utf8 scripts/ui.py direct -- resume --project "双片工程" --at 00:08.50
 ```
 
-已就绪时无需 `--cuts` 可直接试剪。省略 `--captions` 保留独立 SRT。内嵌字幕沿用[定稿 UI](../assets/approved-ui/style.json)和随包字体，超过两行请按真实停顿拆句。导出路径必须是新文件。返回 `needs-review`、`needs-timing` 或 `needs-cuts` 时先补证据，指定了导出但未满足条件时退出码为 2。失败后从工程继续，不覆盖已导出的版本。
+已就绪时无需 `--cuts` 可直接试剪。省略 `--captions` 保留独立 SRT。内嵌字幕使用随包中文字体，超过两行请按真实停顿拆句。导出路径必须是新文件。返回 `needs-review`、`needs-timing` 或 `needs-cuts` 时先补证据。失败后从工程继续，不覆盖已导出的版本。
 
 工程保留 `pair-edit.json` 和离线工作台，含本地路径与对白，勿随技能分发。`resume --at` 返回原句和演示内的对应时间。换电脑带上素材和工程，保持相对路径一致，再运行 `pair --project` 刷新页面。变更了素材本身时另建工程。
 

@@ -1,7 +1,6 @@
-# 来源与继承
+# 发行内容和来源
 
-本地融合包保留用户提供的 `ui-motion-explainer` 完整快照（245 文件）和 `adunext/adu-motion-video` 提取展示（原提交 `7d91de4af1365954e4317367519c6b3513fa4f6e`，111 个跟踪源码文件）。来源与版权见各自的 [原技能说明](assets/base-skill/CREDITS.md)、[原技能许可](assets/base-skill/LICENSE) 和 [动效仓库许可](assets/adu-reference/source/LICENSE)。原参考视频与混音、字体和第三方运行库保留其原许可范围。
-
-F01–F08 是结合用户视觉规范新写的机制适配示意；它们不代表真实产品操作、真人素材或已获用户审美认可。默认预览无声。人物占位为原创几何示意，未复制原作者或用户形象与音色。字体直接继承基础包内 Noto Sans SC / Outfit 与 OFL 许可。
-
-双片工作流借鉴了 Onyx UI Cut 16.6.0 的双片校时与连续动作思路，使用本仓库独立实现的匹配、工作台、合成及验证程序。兼容导入其双片时间线数据，未捆绑其发行包、新增脚本、示范音视频或用户工程。外来工程中的路径、命令和提示词仅作数据处理。
+- 本仓库原创剪辑流程、时间轴、UI 组件和工具沿用[原项目许可](LICENSE)。
+- `assets/fred/showcase.mp4`、`showcase.json`、`exhibition.json` 来自用户提供并指定收录的 Onyx UI Cut 16.6.0 中的 FredTalk 风格样片。预览 GIF、连续实帧和分段索引据此提取。`scripts/fred_native` 按包内七段绘制逻辑移植，具体改动见[模块说明](scripts/fred_native/__init__.py)。保留[来源包署名和许可通知](assets/fred/SOURCE-NOTICES.txt)。通知中列出的其他工具不等于此版所含文件。
+- 这些演示为自绘示意和合成拟音，未收录 FredTalk 作者的原始视频、头像、原声音轨或私人剪辑工程。FredTalk 用于标识参考方向。Onyx 来源材料未另行授予本项目 MIT 许可。
+- [Noto Sans SC](assets/modules/director/assets/studio/fonts/NotoSansSC-OFL.txt) 随包提供，便于离线绘制中文。用户取回的照片、音视频及外部产品素材单独记录来源。

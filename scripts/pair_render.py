@@ -15,19 +15,39 @@ FILTERS = {'overlay', 'split', 'scale', 'crop', 'boxblur', 'setsar', 'fps', 'set
            'fade', 'drawbox', 'format', 'trim', 'pad'}
 
 
+def _program(name):
+    custom = os.getenv('UI_MOTION_' + name.upper())
+    if custom:
+        path = Path(custom).expanduser()
+        if path.is_file() and os.access(path, os.X_OK):
+            return str(path.absolute())
+    return shutil.which(name)
+
+
 def run(*args):
+    if args[0] in ('ffmpeg', 'ffprobe'):
+        executable = _program(args[0])
+        if not executable:
+            raise ValueError(f'未找到 {args[0]}，请检查 PATH 或 UI_MOTION_{args[0].upper()}。')
+        args = (executable, *args[1:])
     p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
     if p.returncode:
         raise ValueError(p.stderr.decode('utf-8', 'replace')[-1000:] or f'{args[0]} 运行失败')
     return p.stdout
 
 
-def check():
-    missing = [name for name in ('ffmpeg', 'ffprobe') if not shutil.which(name)]
+def check(captions=False):
+    missing = [name for name in ('ffmpeg', 'ffprobe') if not _program(name)]
     if sys.version_info < (3, 10):
         missing.append('Python 3.10+')
     if not TEMPLATE.is_file():
         missing.append(TEMPLATE.name)
+    if captions:
+        from pair_captions import subtitle_font
+        try:
+            subtitle_font(42)
+        except ValueError as exc:
+            missing.append(str(exc))
     if 'ffmpeg' not in missing:
         for flag, required in [('-encoders', {'libx264', 'aac'}), ('-filters', FILTERS)]:
             rows = run('ffmpeg', '-hide_banner', flag).decode(errors='replace').splitlines()
@@ -36,7 +56,7 @@ def check():
     if 'ffprobe' not in missing:
         run('ffprobe', '-version')
     return {'ready': not missing, 'missing': missing, 'next': (
-        '补齐列出的工具或还原完整安装包，确保 ffmpeg、ffprobe 在 PATH 中。' if missing else
+        '补齐列出的工具或还原完整安装包，确认 ffmpeg、ffprobe 可用。' if missing else
         '可用 pair 传入口播原片、演示和对白字幕。查看两条时间线后再决定剪点。')}
 
 

@@ -7,7 +7,7 @@ import unicodedata
 
 
 def validate_cues(rows, duration_ms, label):
-    """Validate caption_edit.parse_srt rows without sorting or retiming them."""
+    """Validate project_io.parse_srt rows without sorting or retiming them."""
     if (type(duration_ms) not in (int, float) or duration_ms <= 0
             or (type(duration_ms) is float and not math.isfinite(duration_ms))):
         raise ValueError(f"{label} 媒体时长无效")

@@ -25,7 +25,7 @@ class SoloRuntimeTests(unittest.TestCase):
                'PLAYWRIGHT_BROWSERS_PATH': str(self.root / 'ms-playwright'),
                'UI_MOTION_FFMPEG': str(self.tools / 'ffmpeg'),
                'UI_MOTION_FFPROBE': str(self.tools / 'ffprobe'), 'PATH': ''}
-        self.available = {'PIL', 'playwright', 'faster_whisper', 'pip'}
+        self.available = {'PIL', 'numpy', 'playwright', 'faster_whisper', 'pip'}
         self.stderr = io.StringIO()
         discover = runtime._browsers
         def fixture_browsers(playwright):
@@ -80,6 +80,23 @@ class SoloRuntimeTests(unittest.TestCase):
         self.assertEqual([], receipt['plan']['pip'])
         self.assertEqual(0, receipt['plan']['estimated_download_mb'])
         self.assertIsNone(receipt['model'])
+
+    def test_numpy_is_required_for_native_motion_even_with_word_timing(self):
+        self.available.remove('numpy')
+        receipt = runtime.check(needs_asr=False)
+        self.assertEqual(['numpy'], receipt['missing'])
+        self.assertEqual(['numpy>=1.24,<3'], receipt['plan']['pip'])
+
+    def test_pair_exposes_tools_without_browser_or_model(self):
+        runtime._libraries().mkdir(parents=True)
+        with patch.object(sys, 'path', sys.path.copy()), patch.object(runtime, '_model',
+                side_effect=AssertionError('unexpected ASR')), patch.object(runtime, '_browsers',
+                side_effect=AssertionError('unexpected browser request')):
+            report = runtime.activate_media_tools()
+            self.assertEqual(str(self.tools / 'ffmpeg'), report['ffmpeg'])
+            self.assertEqual(str(self.tools / 'ffprobe'), report['ffprobe'])
+            self.assertIn(str(self.tools), os.get_exec_path())
+            self.assertIn(str(runtime._libraries()), sys.path)
 
     def test_interactive_confirmation_does_not_claim_success_until_files_exist(self):
         with patch.object(sys, 'stdin', io.StringIO('yes')) as user, patch.object(user, 'isatty', return_value=True):

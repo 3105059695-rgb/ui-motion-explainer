@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 from types import SimpleNamespace
 import tempfile
 import unittest
@@ -13,6 +14,12 @@ import narration_align as na
 
 def word(text, a, b, **more):
     return dict(text=text, start_ms=a, end_ms=b, **more)
+
+
+def tokens(text, start=250):
+    """Fixture with independent short ASR tokens, including numbers and English."""
+    values = re.findall(r"[-+]?\d+(?:\.\d+)?|[a-zA-Z]+|[\u3400-\u9fff]", text)
+    return [word(v, start+i*140, start+i*140+120) for i, v in enumerate(values)]
 
 
 class NarrationAlignment(unittest.TestCase):
@@ -72,8 +79,9 @@ class NarrationAlignment(unittest.TestCase):
 
     def test_short_ending_stays_with_its_sentence(self):
         d = self.render("加入冰块，轻轻摇匀，不要洒出。\n再换一个容器。",
-                        [word("加入冰块", 0, 1100), word("轻轻摇匀", 1200, 2380),
-                         word("不要洒出", 2490, 3330), word("再换一个容器", 3710, 5300)])
+                        [word("加入", 0, 450), word("冰块", 500, 1100), word("轻轻", 1200, 1680),
+                         word("摇匀", 1700, 2380), word("不要洒出", 2490, 3330),
+                         word("再换", 3710, 4100), word("一个", 4150, 4580), word("容器", 4650, 5300)])
         self.assertEqual([c["text"] for c in d["cues"]], ["加入冰块，轻轻摇匀，不要洒出。", "再换一个容器。"])
 
     def test_numbers_and_abbreviations(self):
@@ -93,14 +101,14 @@ class NarrationAlignment(unittest.TestCase):
                      ("温度设为 -3.5 度", "温度设为 3.5 度"),
                      ("Do not print the entire document", "Do print the entire document")):
             with self.subTest(text=a):
-                d = self.render(a, [word(b, 400, 3400)])
+                d = self.render(a, tokens(b))
                 self.assertTrue(any("否定词" in p for p in d["problems"]))
                 self.assertEqual(d["text"], a)
                 self.assertTrue(d["differences"])
 
     def test_minor_asr_errors_preserve_script(self):
         text = "清理机身上的灰尘。"
-        d = self.render(text, [word("清理机身上的灰层", 1000, 2600)])
+        d = self.render(text, tokens("清理机身上的灰层"))
         self.assertFalse(d["problems"])
         self.assertEqual(d["cues"][0]["text"], text)
         self.assertEqual(d["differences"][0]["heard"], "层")
@@ -125,21 +133,21 @@ class NarrationAlignment(unittest.TestCase):
             for a, b in ((before, after), (after, before)):
                 with self.subTest(a=a, b=b):
                     text = f"请先找到设置面板，再选择{a}项目这一项。"
-                    d = self.render(text, [word(text.replace(a, b), 220, 4450)])
+                    d = self.render(text, tokens(text.replace(a, b)))
                     self.assertGreater(d["coverage"], .75)
                     self.assertTrue(any("动作方向" in p for p in d["problems"]))
         for a, b in (("on", "off"), ("raise", "lower"), ("keep", "delete")):
             with self.subTest(a=a, b=b):
                 text = f"Find the switch and select the {a} option"
-                d = self.render(text, [word(text.replace(f" {a} ", f" {b} "), 0, 4100)])
+                d = self.render(text, tokens(text.replace(f" {a} ", f" {b} ")))
                 self.assertTrue(any("动作方向" in p for p in d["problems"]))
 
     def test_nearby_opposites_and_minor_errors_do_not_conflict(self):
         d = self.render("先打开界面再关闭提示，调高亮度后降低音量。",
-                        [word("先开启界面再关闭提示，调高亮度后降低音量。", 100, 3950)])
+                        tokens("先开启界面再关闭提示，调高亮度后降低音量。"))
         self.assertFalse(d["problems"])
         self.assertFalse(any("direction_conflict" in diff for diff in d["differences"]))
-        d = self.render("安装滤杯，然后加水。", [word("安装绿杯，然后加水。", 230, 2500)])
+        d = self.render("安装滤杯，然后加水。", tokens("安装绿杯，然后加水。"))
         self.assertFalse(d["problems"])
 
     def test_mismatch_no_words_and_low_confidence(self):
@@ -154,19 +162,19 @@ class NarrationAlignment(unittest.TestCase):
         left = "轻轻扣紧镜头盖，检查相机电池，确认存储卡。"
         right = "到达目的地后找好角度，展开三脚架，等待日出。"
         d = self.render(left + "这是一句漏读的口播内容。" + right,
-                        [word(left, 300, 3200), word(right, 4830, 7300)])
+                        tokens(left, 300) + tokens(right, 4500))
         self.assertGreater(d["coverage"], .72)
         self.assertTrue(any("连续一段" in p for p in d["problems"]))
 
     def test_silence_and_bounds_block(self):
         self.audio(4, 0)
-        d = self.render("准备就绪", [word("准备就绪", 100, 1700)])
+        d = self.render("准备就绪", [word("准备", 100, 670), word("就绪", 770, 1700)])
         self.assertFalse(d["cues"])
         self.assertIn("静音", d["problems"][0])
         with patch.object(na, "_local_model", side_effect=AssertionError):
             self.assertTrue(na.align(self.video, self.script)["problems"])
         self.audio(3, 2)
-        d = self.render("准备就绪", [word("准备就绪", 100, 1700)])
+        d = self.render("准备就绪", [word("准备", 100, 670), word("就绪", 770, 1700)])
         self.assertTrue(any("静音" in p for p in d["problems"]))
         d = self.render("准备就绪", [word("准备就绪", 4500, 5150)])
         self.assertTrue(any("超过" in p for p in d["problems"]))
@@ -177,6 +185,16 @@ class NarrationAlignment(unittest.TestCase):
                      [word("开", 0, 900), word("机", 810, 1210)]):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 self.render("开机", data)
+
+    def test_sentences_mislabelled_as_words_are_rejected(self):
+        path = self.base / "误用句级时间.json"
+        for data in ([word("点击发送", 110, 2050)], {"words": [word("先选取要分享的文档", 100, 950)]},
+                     {"segments": [{"words": [word("Click the confirm button.", 0, 870)]}]},
+                     {"granularity": "sentence", "words": [word("开灯", 150, 850)]},
+                     [word("打开，继续", 50, 680)], [word("切换", 120, 820, words=[])]):
+            with self.subTest(data=data), self.assertRaisesRegex(ValueError, "逐词时间"):
+                path.write_text(json.dumps(data), encoding="utf-8")
+                self.render("点击发送", path)
 
     def test_srt_uses_phrase_timestamps_no_fabricated_words(self):
         path = self.base / "口播.srt"

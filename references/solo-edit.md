@@ -20,19 +20,45 @@ python -B -X utf8 scripts/ui.py direct -- solo --video "原片.mp4" --script "�
 
 ## 根据这期的话选镜头
 
-先为每段写一句只描述观众所见的判断。把画面换成别的主题仍能说通时，重新找本期特有的证据。保留能传达表情、转折和观点的讲述，不能让解释过程整段只剩人物与字幕。
+优先用下面的连续镜头保留动作过程。单点内容才用控件。先为每段写一句只描述观众所见的判断。把画面换成别的主题仍能说通时，重新找本期特有的证据。保留能传达表情、转折和观点的讲述，不能让解释过程整段只剩人物与字幕。
 
 | 口播在做什么 | 找何种材料 | 怎样发生变化 |
 | --- | --- | --- |
 | 认物、讲场景、引用史料 | 具体原物、当时的现场、带出处的原图 | `photo` 在要辨认的部位定位，`point` 用原图百分比，检查裁切和主体 |
 | 工序、变化、去向 | 同一对象的前后状态，真实过程优先 | `transform` 或 `route`，分别给前后素材，动作词开始、结果词到达。双向关系才开 `bidirectional` |
-| 数量、快慢、对照 | 原始读数、相同单位与条件 | `count` 单值出现，两个值仅用于连续增减。独立对照用 `compare` 或库中合适的图表 |
+| 数量、快慢、对照 | 原始读数、相同单位与条件 | `count` 单值出现，两个值仅用于连续增减。独立对照用 `compare` 搭配两件本期内容或选对应图表控件 |
 | 输入、选择、开关、提交 | 说到的字段、条件与结果 | `input`、`toggle`、`press`、`steps` 或 `library`。私密字段掩码，开关必须明确 `on` |
 | 抽象判断、证据、争论 | 具体例证及出处、原物对照、真实因果关系 | 用 `library` 逐项聚焦、取样、对比、展开证据。缺直接证据就保留讲述，不把推测画成事实 |
 
-从[随包目录](../assets/approved-ui/catalog.json)按用途选择，查看[交互状态](../assets/approved-ui/live.html)。常用动作会挂载对应的 VideoUI。`library` 可以直接指定组件，`before` 与 `after` 必须各自完整替换目录中 `example` 的字段，数据须有依据。图像用 `@asset` 与 `@after_asset`，禁止默认示例残留、外链脚本和自行写标签伪造使用记录。视频和音频播放器走双片。复杂组件需要在当前比例实测，挤压或裁切时重新构图。
+从[随包目录](../assets/approved-ui/catalog.json)按用途选择，查看[连续实样](../index.html)。常用动作会挂载对应的 VideoUI。`library` 可以直接指定组件，`before` 与 `after` 必须各自完整替换目录中 `example` 的字段，数据须有依据。图像用 `@asset` 与 `@after_asset`，禁止默认示例残留、外链脚本和自行写标签伪造使用记录。视频和音频播放器走双片。复杂组件需要在当前比例实测，挤压或裁切时重新构图。
 
-## 由 AI 编写本期剪法并执行
+## 连续镜头由 AI 选用
+
+执行 `python -B -X utf8 scripts/ui.py options --text "原话"` 定位可借用的变化，`options --id quote` 核对数据字段和拍点。直接读取 [原包七镜 JSON](../assets/fred/showcase.json)、[换题对照](../assets/fred/exhibition.json) 与 [分镜索引](../assets/fred/guide.json)。代码只使用本期 `data`。禁止将演示数字、品牌、图形或文案当成本期材料。
+
+**原生绘制。** `sequences` 的每项含 `family`、`title`、本期 `data`、`beats`。按同名示例替换完整字段。每个 beat 使用 `cue`、`anchor`、可选的 `occurrence`，以及从 0 数的 `phase`，按 [分镜索引](../assets/fred/guide.json) 的 `action_seconds` 选择原生绘制时刻。至少两个，顺序递增，起始和结束尽量覆盖动作全过程。原生七镜按对应动作时间分段映射到本期原声，省去一个锚点不会删除中间动画。只选其中整个动作过程都能解释原句的镜头。原生 `compare` 还可传 `items`，每项用 `name` 和 `query` 绑定三或四张本期网页。原生 `quote` 的 `date` 可直接写周一至周日。只有原文明确年月日才用 YYYY-MM-DD，`hour` 使用原话整点，卡片只标开始时间。带分钟、时长或跨天的日程另选操作画面，不补猜。竖片在概览下同步放大局部，仍要核对小屏取景。
+
+**对象不变的连续操作。** 多个选项对应两到四张本期实图时，用 `family: compare`，不传 `data`，每个对象给 `name` 和 `query`。`action` 从展开、聚焦、选中到操作依次用 `spread`、`focus`、`choose`、`toggle`、`press`。`index` 从 0 数，开关给明确 `on`。只列原话实际需要的动作。连续的「先看、再看、选中、开关、点击」能自动识别时只需审图和复核。省略 `sequences` 会尝试自动合并，显式传空数组则保留单独镜头。下面用另一种题材说明传参。
+
+```json
+{
+  "sequences": [{
+    "family":"compare", "title":"挑一种做封面",
+    "items":[{"name":"海岸","query":"rocky coast"},{"name":"沙丘","query":"sand dunes"}],
+    "beats":[
+      {"cue":1,"anchor":"挑一种","action":"spread"},
+      {"cue":2,"anchor":"海岸","action":"focus","index":0},
+      {"cue":3,"anchor":"沙丘","action":"focus","index":1},
+      {"cue":4,"anchor":"第二张","action":"choose","index":1},
+      {"cue":5,"anchor":"确认","action":"press","label":"确认"}
+    ]
+  }]
+}
+```
+
+**安全退回。** 不要在同一个句号里同时安排连续段和单点。问句、改口、多选或同名对象先读上下文，确保最终的决定确实发生。`heard` 只接受经听审确认、包含原有时间的整条识别差异。`--no-presenter` 适用于无主讲的配音底片，纯色底会自动识别。长段无对应画面要补镜，禁止用一句的按钮覆盖后续内容。
+
+## 由 AI 编写单点剪法并执行
 
 只改需要调整的句子。下面展示文件结构，具体内容都必须替换为当前稿件。`cue` 是本期的句子编号，`anchor`、`second` 精确引用该句词语，重复词指定 `occurrence`、`second_occurrence`。一条动作可用 `pre_ms` 和 `hold_ms` 调整准备与停留。多个连续动作可写同号多条。`keep` 保留原片。含条件或否定时先判断真实含义，需要显式演示时写明 `reason` 和正确方向。
 

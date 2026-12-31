@@ -1,5 +1,7 @@
 """Render the shipped interactive component definitions on the audio clock, offline."""
 import base64
+import io
+import fred_plan
 from fractions import Fraction
 import json
 import math
@@ -9,7 +11,7 @@ import tempfile
 
 import pair_render
 
-PAGE=Path(__file__).resolve().parents[1]/'assets/approved-ui/solo-stage.html'
+PAGE=fred_plan.ASSETS/'stage.html'
 
 
 def picture(folder,asset):
@@ -24,10 +26,47 @@ def picture(folder,asset):
 
 def begin(page,folder,s,materials):
     item=dict(s)
+    if s.get('objects'):
+        item['objects']=[dict(obj,photo=picture(folder,materials[obj['asset']])) for obj in s['objects']]
     for ref,key in [('asset','photo'),('after_asset','after')]:
         if ref in s:
             item[key]=picture(folder,materials[s[ref]])
     return page.evaluate('s=>window.openShot(s)',item)
+
+
+def native_image(s,data,ms,size):
+    from PIL import Image
+    from fred_native import frame
+    picture=frame(s['family'],fred_plan.local_seconds(s,ms),data)
+    width,height=size
+    # Keep the full original composition. On a phone follow the active column in
+    # a second enlarged crop, derived from the very same frame.
+    if width/height<1.18:
+        full=round(width*9/16)
+        bird=picture.resize((width,full),Image.Resampling.LANCZOS)
+        result=Image.new('RGB',size,'white')
+        result.paste(bird,(0,round(.028*height)))
+        top=round(.054*height)+full
+        h=round(.80*height)-top
+        if h>0:
+            crop_h=min(1020,round(1170*h/width))
+            crop_w=min(1900,round(crop_h*width/h))
+            phase=fred_plan.local_seconds(s,ms)
+            centers={'compare':[(0,.5),(3,.5),(4.6,.33),(6,.53),(10,.5),(12.7,.37)],
+                     'paper':[(0,.5),(5,.42),(8,.62),(10,.5)],
+                     'bill':[(0,.5),(5,.5),(6,.69),(8,.5)],
+                     'quote':[(0,.5),(3,.37),(5,.5)]}.get(s['family'],[(0,.5)])
+            import numpy as np
+            center=np.interp(phase,*zip(*centers))
+            x=max(0,min(1920-crop_w,round(center*1920-crop_w/2)))
+            y=(1080-crop_h)//2
+            result.paste(picture.crop((x,y,x+crop_w,y+crop_h)).resize((width,h),Image.Resampling.LANCZOS),(0,top))
+    else:
+        from PIL import ImageOps
+        result=ImageOps.pad(picture,size,method=Image.Resampling.LANCZOS,color='white')
+    stream=io.BytesIO()
+    result.save(stream,format='JPEG',quality=94,subsampling=0)
+    return stream.getvalue()
 
 
 def page_for(chromium,browser,talk):
@@ -80,7 +119,7 @@ def raster(folder,talk,shots,materials,browser,demo):
             window,page=page_for(pw.chromium,browser,talk)
             with subprocess.Popen(cmd,stdin=subprocess.PIPE,stderr=log) as enc:
                 try:
-                    run=None
+                    run=previous=None
                     for s in shots:
                         if not run or run['at_ms']+run['duration_ms']!=s['start_ms']:
                             run=dict(at_ms=s['start_ms'],duration_ms=0,in_ms=math.floor(count*1000/fps),
@@ -89,24 +128,44 @@ def raster(folder,talk,shots,materials,browser,demo):
                             origin=count
                         run['duration_ms']=s['end_ms']-run['at_ms']
                         until=origin+math.ceil(run['duration_ms']*fps/1000)
-                        initial=begin(page,folder,s,materials)
+                        native=s['kind']=='native'
+                        if native:
+                            data=dict(s['data'])
+                            if s['objects']:
+                                data['images']=[str((folder/materials[obj['asset']]['path']).resolve()) for obj in s['objects']]
+                            if s['family']=='cutline' and previous and previous.get('family')=='desk' and previous.get('data'):
+                                data['previous']=previous['data']
+                            initial=dict(id=s['component'],ui=['fred_native.'+s['family']])
+                        else:
+                            initial=begin(page,folder,s,materials)
+                        previous=s
                         if initial['id']!=s['component']:
                             raise ValueError('没有实际挂载选定的组件。')
                         sample=None
                         first=count
                         while count<until:
                             ms=run['at_ms']+round((count-origin)*1000/fps)
-                            info=page.evaluate('t=>window.seek(t)',ms)
+                            if native:
+                                info=dict(rect=[.06,.06,.88,.70],visible=True,seq=count-first+1)
+                                pixels=native_image(s,data,ms,(pair_render.even(talk['width']),pair_render.even(talk['height'])))
+                            else:
+                                info=page.evaluate('t=>window.seek(t)',ms)
+                                pixels=page.screenshot(type='jpeg',quality=94,timeout=20000)
                             if not info['visible'] or (s['kind']!='photo' and not valid(info['rect'])):
                                 raise ValueError(f"第 {s['cue']} 句组件太小或超出安全区，{ms} ms，{info['rect']}")
                             if sample is None and ms>=s['settle_ms']:
                                 sample=dict(ms=ms,frame=count,rect=info['rect'])
-                            enc.stdin.write(page.screenshot(type='jpeg',quality=94,timeout=20000))
+                            enc.stdin.write(pixels)
                             count+=1
                         if not sample or not info['seq']:
                             raise ValueError(f"第 {s['cue']} 句没有可读的组件变化或稳定结果。")
                         results.append(dict(cue=s['cue'],component=initial['id'],frames=count-first,
-                                            first=first,changes=info['seq'],trigger_ms=s['trigger_ms'],**sample))
+                                            first=first,rendered_samples=info['seq'],trigger_ms=s['trigger_ms'],
+                                            renderer='fred_native' if native else 'VideoUI',ui=initial['ui'],
+                                            family=s['family'],anchors=[dict(word=b['anchor'],ms=b['at'],
+                                                frame=origin+math.ceil((b['at']-run['at_ms'])*fps/1000),
+                                                rendered_ms=run['at_ms']+round(math.ceil((b['at']-run['at_ms'])*fps/1000)*1000/fps))
+                                                for b in s.get('beats',[])],**sample))
                 finally:
                     enc.stdin.close()
                     code=enc.wait()
@@ -150,6 +209,23 @@ def inspect(movie,demo,records,fps):
         rec.update(mean_error=round(diff,3),change=round(change,3))
         if diff>11 or change<1.1:
             raise ValueError(f"第 {rec['cue']} 句的组件画面与成片不符或无变化，请检查该段。")
+        for event in rec.get('anchors',[]):
+            slip=event['rendered_ms']-event['ms']
+            if slip<0 or slip>math.ceil(1000/fps):
+                raise ValueError('词与画面的调度相差超过一帧。')
+            # Compare actual multiplexed pixels with a nearby frame in the insert.
+            # No dimension-only or file-exists approval. This does not judge semantics.
+            f=event['frame']
+            ref=reduced(demo,(f+.1)/fps).crop(box)
+            watch=reduced(movie,event['rendered_ms']/1000).crop(box)
+            error=distance(ref,watch)
+            if error>14:
+                for adjacent in (f-1,f+1):
+                    if rec['first']<=adjacent<rec['first']+rec['frames']:
+                        error=min(error,distance(reduced(demo,(adjacent+.1)/fps).crop(box),watch))
+            event.update(frame_lag_ms=slip,mean_error=round(error,3))
+            if error>14:
+                raise ValueError('成片未显示该动作的预期画面 '+event['word'])
 
 
 def render(folder,rev,source,talk,shots,materials,browser,out,rows):
@@ -164,3 +240,28 @@ def render(folder,rev,source,talk,shots,materials,browser,out,rows):
         finally:
             log.write_text(json.dumps(records,ensure_ascii=False,indent=2),encoding='utf-8')
     return dict(result,component_log=str(log),motion_fps=fps,checked=len(records))
+
+
+def matches_frames(x,y):
+    """Do not let the average over a static background hide a lost small control."""
+    row=96*3
+    frame=row*54
+    n=min(len(x),len(y))
+    if not n or len(x)%frame or len(y)%frame or abs(len(x)-len(y))>frame:
+        return False
+    total=0
+    previous=set()
+    for start in range(0,n,frame):
+        delta=bytes(abs(a-b) for a,b in zip(x[start:start+frame],y[start:start+frame]))
+        total+=sum(delta)
+        # Require persistent local disagreement to tolerate a single frame of cut jitter.
+        hot=set()
+        for r in range(0,54,3):
+            for c in range(0,row,18):
+                i=r*row+c
+                if sum(delta[i:i+18]+delta[i+row:i+row+18]+delta[i+2*row:i+2*row+18])>54*33:
+                    hot.add(i)
+        if previous & hot or (n==frame and hot):
+            return False
+        previous=hot
+    return total/n<=7

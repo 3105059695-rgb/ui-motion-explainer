@@ -1,1 +1,0 @@
-window.PortraitMachine={"originals":{},"strips":{}};

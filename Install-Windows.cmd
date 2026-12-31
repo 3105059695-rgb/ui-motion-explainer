@@ -12,7 +12,7 @@ exit /b 1
 
 :ready
 if not "%~1"=="" goto cli
-echo UI Motion Fusion - install or update
+echo UI Motion Fusion - FredTalk - install or update
 echo   1  Codex + /ui
 echo   2  WorkBuddy
 echo   3  Both + /ui  ^(one shared package^)

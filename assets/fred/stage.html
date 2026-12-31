@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src data: blob:; font-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>FredTalk · 本期镜头</title>
+<script src="../approved-ui/ui-definitions.js"></script>
+<script src="../approved-ui/ui-components.js"></script>
+<script src="../approved-ui/theme.js"></script>
+<style id="library"></style>
+<style>
+@font-face{font-family:MotionCatalogSC;src:url(../modules/director/assets/studio/fonts/NotoSansSC.ttf);font-weight:100 900}
+*{box-sizing:border-box;transition:none!important;animation:none!important}body{margin:0;overflow:hidden;color:#111115;background:white;font:680 3.6vmin/1.26 MotionCatalogSC, sans-serif}
+#scene{position:fixed;inset:0;background:white;overflow:hidden}
+#scene .layer{position:absolute;transform-origin:center;will-change:transform}
+#scene input,#scene button{font:inherit}#scene button{cursor:default}
+.strip{display:flex;align-items:center;background:#fff;color:#111;justify-content:space-between;gap:2vmin;border:1px solid #10101726;border-radius:20vmin;box-shadow:0 1.2vmin 3.6vmin #15132712;padding:1.2vmin 1.3vmin 1.2vmin 3.1vmin;white-space:nowrap}
+.go{border-radius:50%;display:grid;place-items:center;color:white;background:#141417;flex:none;width:6.2vmin;height:6.2vmin;font:500 4.6vmin Arial}
+.caret{border-right:.28vmin solid #9c7ae6}
+.choice{background:#fcfcfc;border-radius:2.35vmin;box-shadow:0 .8vmin 2vmin #0d172b23,0 .1vmin .4vmin #0d172b15;border:.1vmin solid #0001}
+.choice img,.fullphoto img{height:100%;width:100%;object-fit:cover;display:block;border-radius:inherit}
+.choice .name{position:absolute;left:50%;bottom:2vmin;white-space:nowrap;transform:translateX(-50%);padding:.9vmin 2vmin;border-radius:8vmin;background:#fff;color:#181818;font-size:3.1vmin;box-shadow:0 .2vmin .8vmin #1112}
+.choice.active .name{background:#141416;color:white}
+.check{position:absolute;top:1.6vmin;right:1.6vmin;font-size:3.1vmin;color:#fff;background:#0b0b0f;box-shadow:0 0 0 .36vmin white;border-radius:50%;width:5.2vmin;height:5.2vmin;display:grid;place-items:center}
+#scene .well{display:flex;align-items:center;gap:2vmin}
+#scene .well .vu-piece{font:700 3.5vmin MotionCatalogSC;max-width:none;width:auto;padding:0;color:inherit;letter-spacing:0}
+#scene .well .vu-piece button.primary,#scene .well .vu-piece button.vu-btn{background:#101014;color:white;display:flex;align-items:center;justify-content:center;gap:1.25vmin;white-space:nowrap;padding:1.55vmin 3.6vmin;border:none;border-radius:4vmin;line-height:1.2}
+#scene .well button svg{width:3vmin;height:3vmin}
+#scene .well .vu-row,#scene .well .vu-between{display:flex;align-items:center;gap:1.1vmin}
+#scene .well .vu-stack{display:grid;gap:1vmin}
+#scene .well .vu-note{display:none}#scene .well h3{font:inherit;margin:0}
+#scene .well button[role=switch]{position:relative;border:0;border-radius:5vmin;height:5.8vmin;width:10vmin;display:block;background:#d7d7db;padding:0}
+#scene .well button[role=switch] i{position:absolute;left:.5vmin;top:.5vmin;background:white;width:4.8vmin;height:4.8vmin;box-shadow:0 .12vmin .39vmin #0003;border-radius:8vmin}
+#scene .well button[role=switch].current{background:#a386ed}
+#scene .well button[role=switch].current i{left:4.7vmin}
+#scene .well .vu-piece [aria-pressed=true]{background:#d6c2ff!important;color:#17151f!important}
+#scene.inverse .well button.primary:not([aria-pressed=true]),#scene.inverse .well .vu-piece[data-part=button] button:not([aria-pressed=true]){background:#fff;color:#141416}
+#scene .controls .vu-piece .vu-switchrow h3,#scene .controls .vu-piece .vu-switchrow strong{font:700 3.65vmin MotionCatalogSC;color:inherit}
+#scene .controls .vu-piece button{font-size:3.8vmin}
+#scene .controls .vu-piece .vu-switchrow{gap:2vmin}
+#scene .controls{padding:0 2vmin}
+#scene .controls [data-part=switch] .vu-row{margin:0}
+#scene .controls [data-part=switch] .vu-switchrow>:first-child{font-size:3.45vmin;color:inherit}
+#scene .confirm{z-index:23;display:flex;align-items:center;gap:1.2vmin;background:#15141bdb;color:white;font-size:3.35vmin;box-shadow:0 .3vmin 1.8vmin #0003;padding:1.1vmin 2vmin;border-radius:10vmin}
+#scene .well .vu-field{display:grid;gap:2vmin}
+#scene .well input{width:61vmin;border:none;border-bottom:.3vmin solid #141418;padding:2vmin 0;display:block;color:#171718;background:transparent;font-size:6vmin}
+#scene .well .vu-stat b{font-size:12vmin;line-height:1.1;letter-spacing:-.06em;box-shadow:inset 0 -.22em #d6c2ff}
+#scene .well .vu-stat strong{font-size:4.5vmin}
+#scene .well .vu-stat .vu-note:first-child{display:block;font-size:3.4vmin;margin-bottom:2vmin}
+#scene .well .vu-stat .vu-row{align-items:baseline;justify-content:center}
+#scene .controls{justify-content:space-around}
+#scene .loose {display:grid;place-items:center}
+#scene .tag{display:inline-flex;align-items:center;gap:1.1vmin;padding:1vmin 2.2vmin;border-radius:10vmin;color:white;background:#111115;font-size:3.15vmin;white-space:nowrap}
+#scene .center{display:flex;align-items:center;justify-content:center}
+#scene .cursor{pointer-events:none;width:4.6vmin;height:5.8vmin;filter:drop-shadow(.16vmin .26vmin .24vmin #0005);z-index:40}
+#scene .ring{border:.32vmin solid #a884f0;border-radius:50%;width:10vmin;height:10vmin;z-index:36}
+#scene .fullphoto{overflow:hidden;border-radius:2.5vmin;box-shadow:0 .8vmin 2vmin #0002}
+#scene .route{font-size:clamp(14px,4.4vmin,8vmin);font-weight:800;display:grid;place-items:center;background:white;box-shadow:0 1.1vmin 3vmin #0909121c;border:1px solid #0002;border-radius:1.6vmin;text-align:center;overflow-wrap:anywhere}
+#scene .route.active{background:#101014;color:white}
+#scene .guide{background:#141416;height:.4vmin;transform-origin:left}
+#scene .dot{background:#d6c2ff;border:.24vmin solid black;border-radius:1vmin}
+#scene .paper{border-radius:2vmin;padding:3.2vmin 4.6vmin;background:#fff;box-shadow:0 .7vmin 3vmin #0002}
+#scene .form{box-shadow:0 .8vmin 4vmin #21204020;border:.15vmin solid #0001;border-radius:3vmin;background:white;padding:4.2vmin 4.8vmin}
+#scene .track{height:1.3vmin;background:#efedf0;border-radius:1vmin;overflow:hidden}
+#scene .bar{height:100%;background:#18181a}
+#scene .simple{width:456px;height:auto;overflow:visible;font:650 22px/1.35 MotionCatalogSC;color:#101014;position:absolute;top:0;left:0;transform-origin:0 0}
+#scene .simple .vu-piece{width:100%;max-width:100%;--vu-width:456px}
+#scene .form .vu-field>span,#scene .form .vu-field>label,#scene .form .vu-field>strong{font:760 4vmin MotionCatalogSC}
+#scene .form .vu-note{display:block;font-size:3.8vmin}
+#scene .form .vu-field{font:700 4vmin MotionCatalogSC}
+.steps-root,.steps-root *:not(button){padding:0;margin:0;list-style:none}
+#scene .steps-root .vu-steps li{position:static}
+#scene .steps-root .vu-piece,#scene .steps-root .vu-steps,#scene .steps-root li{display:contents}
+#scene .steps-root .vu-steps li::after,#scene .steps-root .vu-stepdot{display:none}
+#scene .steps-root button{cursor:default;line-height:1.2;color:#16151b}
+#scene .steps-root button.route.active{color:white}
+#scene .steps-root button.tag{border:none;width:auto;color:white;font-size:3.15vmin!important}
+#scene .strip .vu-piece input{font:inherit;background:transparent;outline:none;padding:0;border:0;border-right:.25vmin solid #956bed;max-width:100%;box-sizing:content-box}
+#scene .strip .vu-label{display:none}
+#scene .strip .vu-piece{line-height:1.28}
+</style>
+<body><main id="scene"></main>
+<script src="stage.js"></script></body></html>

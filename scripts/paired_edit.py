@@ -4,12 +4,11 @@ import math
 from pathlib import Path
 import tempfile
 
-import caption_edit
-import edit_session
-import episode_edit
 import pair_alignment
 import pair_render
-from reference_edits import digest
+import project_io
+import solo_runtime
+from project_io import digest
 
 
 STATE = 'pair-edit.json'
@@ -45,6 +44,13 @@ def milliseconds(value):
 
 def onyx_cut(plan, files, voice):
     """Read data only. Ignore file paths, commands and render settings from other programs."""
+    try:
+        return _onyx_cut(plan, files, voice)
+    except (TypeError, KeyError, IndexError, OverflowError) as exc:
+        raise ValueError('黑曜时间线缺少有效的原片摘要、字幕或剪点。') from exc
+
+
+def _onyx_cut(plan, files, voice):
     for their, ours in [('source', 'source'), ('demo', 'demo'), ('subtitles', 'srt')]:
         if plan['inputs'][their]['sha256'] != files[ours]['sha256']:
             raise ValueError('黑曜工程与本次原始文件不符，请核对 ' + their)
@@ -55,7 +61,7 @@ def onyx_cut(plan, files, voice):
     at = origin + milliseconds(m['start'])
     duration = milliseconds(m['end']) - milliseconds(m['start'])
     point = milliseconds(m['source_start'])
-    if abs(milliseconds(m['source_end']) - point - duration) > 2:
+    if duration <= 0 or abs(milliseconds(m['source_end']) - point - duration) > 2:
         raise ValueError('黑曜工程演示与原话时长不等，不能自动变速。')
     line = m['line']
     if type(line) != int or not 1 <= line <= len(plan['subtitles']):
@@ -64,8 +70,9 @@ def onyx_cut(plan, files, voice):
     same = lambda s: ''.join(s.split()) if isinstance(s, str) else ''
     row = next((r for r in voice if r['start_ms'] <= at < r['end_ms']), None)
     if (not row or same(row['text']) != same(text) or same(m['text']) != same(text)
-            or not milliseconds(a) <= at-origin < milliseconds(b)):
-        raise ValueError('黑曜截段起点与原话错位，请核对原始 SRT。')
+            or not milliseconds(a) <= at-origin < milliseconds(b)
+            or at-origin+duration > milliseconds(b)+2 or at+duration > row['end_ms']):
+        raise ValueError('黑曜截段与原话错位或跨句，请核对原始 SRT。')
     return dict(line=row['id'], phrase=row['text'], at_ms=at, in_ms=point, duration_ms=duration,
                 status='review', reason='黑曜工程导入，' + ('请核对画面' if m.get('verified') is True else '原工程待核对'))
 
@@ -140,7 +147,7 @@ def summary(folder, state, at=None):
                           'ready':'传 --out 新文件.mp4 导出试剪。',
                           'rendered':'按原速带声连看转场、触发词和结果，检查手机可读性。'}[status])
     if at is not None:
-        t = caption_edit.milliseconds(at)
+        t = project_io.milliseconds(at)
         if t >= state['duration_ms']:
             raise ValueError('时间超出主片。')
         response['voice'] = [r for r in state['voice'] if r['start_ms'] <= t < r['end_ms']]
@@ -162,7 +169,7 @@ def read_state(folder):
 
 
 def revision(state):
-    return episode_edit.signature({k:v for k,v in state.items() if k not in ('revision','output')})
+    return project_io.signature({k:v for k,v in state.items() if k not in ('revision','output')})
 
 
 def write_page(folder, state):
@@ -183,17 +190,18 @@ def write_page(folder, state):
 
 
 def command(args):
+    solo_runtime.activate_media_tools()
     if args.check:
-        return pair_render.check()
+        return pair_render.check(captions=args.captions)
     if not args.project:
         raise ValueError('请指定 --project 双片工程目录。')
     if args.cuts and args.onyx_timeline:
         raise ValueError('一次只导入一份剪点表，或一组黑曜时间线。')
     folder = args.project.resolve()
     folder.mkdir(exist_ok=True, parents=True)
-    if any((folder/f).exists() for f in (episode_edit.STATE, edit_session.PLAN, 'solo-edit.json')):
+    if any((folder/f).exists() for f in (project_io.STATE, project_io.PLAN, 'solo-edit.json')):
         raise ValueError('已有单片工程，请给双片剪辑单独建一个子目录。')
-    with edit_session.plan_lock(folder):
+    with project_io.plan_lock(folder):
         old = read_state(folder) if (folder/STATE).exists() else {}
         if not old and (folder/PAGE).exists():
             raise ValueError('已有同名页面，请选用独立目录。')
@@ -201,7 +209,7 @@ def command(args):
         for key in INPUTS:
             path = getattr(args, key)
             if path:
-                info = dict(path=episode_edit.relative(folder, path), sha256=digest(path))
+                info = dict(path=project_io.relative(folder, path), sha256=digest(path))
                 if key in files and info != files[key]:
                     raise ValueError('不能在已有工程中替换源文件，请另建目录。')
                 files[key] = info
@@ -210,14 +218,14 @@ def command(args):
         paths = {k: folder/v['path'] for k,v in files.items()}
         if any(p.resolve() in (folder/STATE,folder/PAGE) for p in paths.values()):
             raise ValueError('输入文件名与工程保留名称冲突。')
-        tools = pair_render.check()
+        tools = pair_render.check(captions=args.captions)
         if not tools['ready']:
             raise ValueError(tools['next'] + ' ' + ', '.join(tools['missing']))
         talk, screen = pair_render.probe(paths['source'], True), pair_render.probe(paths['demo'])
         def cues(key, meta):
             if key not in paths:
                 return []
-            return pair_alignment.validate_cues(caption_edit.parse_srt(paths[key]), meta['duration_ms'], key)
+            return pair_alignment.validate_cues(project_io.parse_srt(paths[key]), meta['duration_ms'], key)
         voice, demo_cues = cues('srt', talk), cues('demo_srt', screen)
         layout = 'split' if (talk['width'] < talk['height']) != (screen['width'] < screen['height']) else 'full'
         suggestions = pair_alignment.suggest(voice, demo_cues) if voice and demo_cues else []
@@ -253,12 +261,12 @@ def command(args):
         state['revision'] = revision(state)
         if old.get('revision') == state['revision'] and old.get('output') and summary(folder, old)['output']:
             state['output'] = old['output']
-        edit_session.write_atomic(folder/STATE, state)
+        project_io.write_atomic(folder/STATE, state)
         write_page(folder, state)
         if args.out and cuts and all(c['status'] != 'review' for c in cuts):
             receipt = pair_render.render(paths['source'],paths['demo'],talk,screen,cuts,args.out,
                                          voice if args.captions else None)
-            state['output'] = dict(path=episode_edit.relative(folder,args.out),sha256=digest(args.out),**receipt)
-            edit_session.write_atomic(folder/STATE, state)
+            state['output'] = dict(path=project_io.relative(folder,args.out),sha256=digest(args.out),**receipt)
+            project_io.write_atomic(folder/STATE, state)
             write_page(folder, state)
         return summary(folder, state)

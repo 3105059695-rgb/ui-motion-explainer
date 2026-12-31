@@ -6,7 +6,7 @@ from functools import lru_cache
 import narration_align
 
 COMPONENTS = {'input': 'text-field', 'toggle': 'switch', 'count': 'statistic',
-              'compare': 'pair-compare', 'route': 'node-map', 'transform': 'steps',
+              'compare': 'steps', 'route': 'steps', 'transform': 'steps',
               'press': 'button', 'photo': 'fred-pins', 'steps': 'steps', 'library': None}
 NUMBER = narration_align._NUM.removesuffix('%?')
 MEASURE = re.compile(r'(?<![\d.点负\-十百千万亿])(' + NUMBER + r')\s*(万元|亿元|公里|千克|毫升|分钟|小时|毫秒|厘米|毫米|千米|秒|克|米|升|元|岁|年|月|天|页|次|个|张|倍|人|件|%|％|kg|km|cm|GB|MB|g|ml|px)', re.I)
@@ -14,6 +14,15 @@ NEGATION = re.compile(r'并非|不|未|没|禁止|别|避免|勿|如果|假如|�
 CUT = re.compile(r'[，。！？、；：;:!?\n]|,(?!\d{3})|(?<=\D)\.(?=\s|$)')
 PUBLIC = re.compile(r'^[\w \-·]{2,54}$', re.UNICODE)
 CLEAN = re.compile(r'[^\w%]+', re.UNICODE)
+SWITCH = re.compile(r'开启|关闭|关掉|打开|启用|禁用|\bturn\s+(?:on|off)\b', re.I)
+PRESS = re.compile(r'点击|点一下|按下|\bclick\b', re.I)
+CONTROL = re.compile(SWITCH.pattern + '|' + PRESS.pattern + r'|请输入|输入|填写|填入|键入|填(?=\s*[\w])|\b(?:type|enter)\b', re.I)
+RETRACT = re.compile(r'改口|说错|更正|撤销|反选|改成|改为|还是|重新选|(?:[，,]|随后|然后|再)\s*取消|\b(?:instead|rather|undo)\b', re.I)
+QUESTION = re.compile(r'[?？]|是否|能否|要不要|吗[，。！,\s]*$|\b(?:should|could|would|why|how)\b', re.I)
+PRIOR_DENIAL = re.compile(
+    r'(?:不要|不许|不必|不能|禁止|避免|切勿|请勿|(?<!识)(?<!分)(?<!区)别|'
+    r'\b(?:do not|don[’\x27]t|never|avoid))[\s，,。.!！?？：:；;…“”]*$', re.I)
+CONDITION = re.compile(r'如果|假如|假设|除非|倘若|要是|若是|\b(?:if|unless)\b', re.I)
 
 
 def number(raw):
@@ -55,15 +64,19 @@ def clean(s):
     return CLEAN.sub('', s).casefold()
 
 
-def match_words(cue, phrase, occurrence=1):
-    """Bind an exact substring to ASR tokens, never distribute by sentence length."""
+def _span(cue, phrase, occurrence):
     if not isinstance(phrase, str) or not phrase.strip() or not clean(phrase):
         raise ValueError('动作必须引用原句中的触发词。')
-    text = cue['text']
-    hits = list(re.finditer(re.escape(phrase), text, re.I))
-    if not isinstance(occurrence, int) or not 1 <= occurrence <= len(hits):
+    hits = list(re.finditer(re.escape(phrase), cue['text'], re.I))
+    if type(occurrence) is not int or not 1 <= occurrence <= len(hits):
         raise ValueError(f"第 {cue['id']} 句找不到第 {occurrence} 次「{phrase}」。")
-    a, b = hits[occurrence-1].span()
+    return hits[occurrence-1].span()
+
+
+def match_words(cue, phrase, occurrence=1):
+    """Bind an exact substring to ASR tokens, never distribute by sentence length."""
+    text = cue['text']
+    a, b = _span(cue, phrase, occurrence)
     base = cue.get('script_start')
     words = cue.get('words', [])
     if not words or cue.get('granularity')=='phrase':
@@ -88,10 +101,80 @@ def match_words(cue, phrase, occurrence=1):
     return selected[0]['start_ms'], selected[-1]['end_ms']
 
 
+def _pending(previous):
+    """A subtitle boundary need not end a prohibition or conditional clause."""
+    if PRIOR_DENIAL.search(previous):
+        return True
+    last = re.split(r'[。！？!?；;]', previous.rstrip('。！？!?；; \t\n'))[-1]
+    return bool(CONDITION.search(last) and
+                (re.search(r'[，,:：]\s*$', previous) or not re.search(r'[，,:：]', last)))
+
+
+def _control_issue(text):
+    verbs = list(CONTROL.finditer(text))
+    if not verbs:
+        return ''
+    if len(verbs) > 1 or RETRACT.search(text):
+        return '同句有多次操作或改口，请按真实动词拆镜并核对最终状态。'
+    if QUESTION.search(text):
+        # A "why does it ask for a password?" example can show a masked field.
+        if (not SWITCH.search(text) and not PRESS.search(text) and
+                re.search(r'为什么|为何|\bwhy\b', text, re.I) and
+                re.search(r'密码|密钥|口令|api[ _-]?key|password|token', text, re.I)):
+            return ''
+        return '疑问句不能直接当作已经执行的操作。'
+    return ''
+
+
+def _verify_control(cue, spec):
+    """The selected occurrence must name the same action and object as the picture."""
+    text, kind = cue['text'], spec['kind']
+    anchor = spec.get('anchor')
+    a, b = _span(cue, anchor, spec.get('occurrence',1))
+    if 'occurrence' not in spec and len(re.findall(re.escape(anchor), text, re.I)) > 1:
+        raise ValueError('同一触发词重复出现，请用 occurrence 指明本次操作。')
+    start = max((m.end() for m in CUT.finditer(text) if m.end() <= a), default=0)
+    end = next((m.start() for m in CUT.finditer(text) if m.start() >= b), len(text))
+    controls = list(CONTROL.finditer(text,start,end))
+    crossing = [v for v in controls if v.start() < b and v.end() > a]
+    if len(crossing) > 1 or (not crossing and len(controls) != 1):
+        raise ValueError('请把触发词绑定到本次操作的单个动词。')
+    verb = (crossing or controls)[0]
+    target_end = next((v.start() for v in controls if v.start() >= verb.end()), end)
+    target = clean(text[verb.end():target_end])
+    label = clean(spec['label'])
+    if kind == 'toggle' and not target:
+        front = re.search(r'(?:把|将)\s*(.+?)\s*$', text[start:verb.start()])
+        target = clean(front.group(1)) if front else ''
+    if not label or label not in target or re.search(r'取消|撤销|反选|关闭|禁用',target.partition(label)[0]):
+        raise ValueError('按钮或开关名称应来自本次操作的原词。')
+    if kind == 'toggle':
+        direction = re.sub(r'\s+', ' ', verb.group().casefold())
+        if not SWITCH.fullmatch(direction) or (direction in ('开启','打开','启用','turn on')) != spec['on']:
+            raise ValueError('开关方向与原词不符。')
+    elif not PRESS.fullmatch(verb.group()):
+        raise ValueError('按钮操作缺少对应的点击原词。')
+
+
+def _verify_measure(cue, spec, value, index):
+    text = cue['text']
+    anchor, occurrence = ('second','second_occurrence') if index else ('anchor','occurrence')
+    start, stop = _span(cue, spec.get(anchor), spec.get(occurrence,1))
+    unit = spec['unit']
+    found = [m for m in re.finditer(NUMBER, text)
+             if start <= m.start() and m.end() <= stop and m.group() == value
+             and text[m.end():].lstrip().startswith(unit)]
+    if len(found) != 1:
+        raise ValueError('每个读数和单位必须在绑定的原词处相连，不能挪用本句别处的单位。')
+
+
 def propose(text):
     """Conservative offline pass. Uncertain claims stay with the speaker for the director."""
     if NEGATION.search(text):
         return {'kind':'keep'}
+    issue = _control_issue(text)
+    if issue:
+        return {'kind':'keep', 'warning':issue}
     chunks = [s.strip() for s in CUT.split(text) if s.strip()]
     for s in chunks:
         if NEGATION.search(s):
@@ -149,7 +232,7 @@ def safe_query(q):
     return q.strip()
 
 
-def storyboard(cues, duration, edits=None, presenter=True):
+def storyboard(cues, duration, edits=None, presenter=True, continuous=True):
     edits = edits or {}
     if not isinstance(edits,dict) or set(edits)-{'shots','queries','heard'}:
         raise ValueError('剪辑指令支持 shots、queries、heard。')
@@ -169,6 +252,8 @@ def storyboard(cues, duration, edits=None, presenter=True):
         for spec in specs:
             kind = spec.get('kind')
             if kind == 'keep':
+                if i not in custom and spec.get('warning'):
+                    warnings.append(f"第 {i} 句{spec['warning']}")
                 continue
             if kind not in COMPONENTS or set(spec)-{'cue','kind','anchor','second','occurrence','second_occurrence','label','items','on','unit','bidirectional','query','after_query','point','hold_ms','value','reason','pre_ms','component','before','after'}:
                 raise ValueError(f'第 {i} 句有未知动作或字段。')
@@ -181,21 +266,21 @@ def storyboard(cues, duration, edits=None, presenter=True):
                 raise ValueError('关系变化需要两个有原句依据的对象。')
             if kind=='toggle' and type(spec.get('on')) is not bool:
                 raise ValueError('开关必须有明确方向。')
+            if kind in ('press','toggle') and i in custom:
+                _verify_control(cue, spec)
             if kind=='input' and spec.get('value'):
                 if spec['value'] not in cue['text'] or re.search('密|key|密码|secret|token',label,re.I):
                     raise ValueError('输入值必须引用原话，私密字段一律掩码。')
             if kind=='count':
                 unit=spec.get('unit')
-                tokens=[m.group() for m in re.finditer(NUMBER,cue['text'])]
-                if not isinstance(unit,str) or not unit or unit not in cue['text'] or len(items) not in (1,2) or any(
-                        v not in tokens for v in items):
+                if not isinstance(unit,str) or not unit.strip() or len(items) not in (1,2):
                     raise ValueError('数值和单位须来自原句。')
-                if items[0] not in spec.get('anchor','') or (len(items)>1 and items[1] not in spec.get('second','')):
-                    raise ValueError('起止数字须分别绑定到自己的原词。')
+                for n, value in enumerate(items):
+                    _verify_measure(cue,spec,value,n)
                 items = [number(v) for v in items]
             previous=index.get(i-1)
-            if i not in custom and previous and re.search(r'(?:不要|不许|别|禁止|切勿|请勿|不能|避免|do not)[，,：:\s]*$',previous['text'],re.I):
-                warnings.append(f'第 {i} 句承接否定语气，保留原片。')
+            if previous and _pending(previous['text']) and not spec.get('reason'):
+                warnings.append(f'第 {i} 句承接否定或条件，保留原片。')
                 continue
             if kind not in ('photo','compare') and NEGATION.search(cue['text']) and not spec.get('reason'):
                 warnings.append(f'第 {i} 句有否定或条件，保留原片，需核实动作方向。')
@@ -250,6 +335,8 @@ def storyboard(cues, duration, edits=None, presenter=True):
                               on=spec.get('on'),value=spec.get('value',''),bidirectional=bool(spec.get('bidirectional')),
                               point=point,after_query=after,reason=spec.get('reason',''),manual=i in custom))
     shots.sort(key=lambda s:s['trigger_ms'])
+    if not continuous:
+        return shots,warnings
     if shots and not presenter:
         shots[0]['start_ms']=0
         shots[-1]['end_ms']=duration

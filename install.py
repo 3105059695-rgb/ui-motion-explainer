@@ -20,17 +20,6 @@ import host_entries
 import solo_runtime
 from release_manifest import (MANIFEST, STATE, checked_path, is_link, read_manifest,
                               sha256, verify_release)
-from reference_bundle import load_pack, install_pack
-from reference_readiness import report as reference_status
-
-PACK_MANIFEST = 'references/resources.pack.json'
-
-
-def production_status(root):
-    if not (Path(root) / 'references/capability-catalog.json').is_file():
-        return {'required': False, 'ready': False, 'status': 'not-configured'}
-    from capability_catalog import readiness
-    return readiness(root)
 
 
 def write_json(path: Path, value: dict):
@@ -67,7 +56,6 @@ def install(source: Path, target: Path, *, update: bool = False,
     source = source.resolve()
     release = verify_release(source)
     incoming = read_manifest(source)
-    private_pack = load_pack(source, verify_hash=True)
     target = check_target(target, source)
     exists = target.exists()
     if exists and not update:
@@ -76,7 +64,7 @@ def install(source: Path, target: Path, *, update: bool = False,
         raise ValueError('--replace-modified is only valid with --update')
     # Registering a second host or adding /ui to an up-to-date install should not
     # duplicate the media library in a staging tree. Verify the actual files first.
-    if (exists and not private_pack['present'] and checked_path(target, STATE).is_file()
+    if (exists and checked_path(target, STATE).is_file()
             and checked_path(target, MANIFEST).is_file()
             and sha256(target / MANIFEST) == sha256(source / MANIFEST)):
         try:
@@ -84,24 +72,18 @@ def install(source: Path, target: Path, *, update: bool = False,
         except (OSError, ValueError):
             pass  # Normal update planning handles missing, changed or conflicting files.
         else:
-            return {**release, 'action': 'current', 'target': str(target), 'backup': None,
-                    'production_readiness': production_status(target),
-                    'reference_readiness': reference_status(target)}
+            return {**release, 'action': 'current', 'target': str(target), 'backup': None}
     target.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix='.ui-motion-fusion-incoming-', dir=target.parent))
     try:
         copy_payload(source, staging)
         if not exists:
-            if private_pack['present']:
-                install_pack(source, staging)
             write_json(staging / STATE, {'version': incoming['version'], 'action': 'install',
                                         'manifest_sha256': sha256(staging / MANIFEST)})
             if target.exists():
                 raise ValueError('Target appeared during installation; refusing to replace it')
             staging.rename(target)
-            return {**release, 'action': 'installed', 'target': str(target), 'backup': None,
-                    'production_readiness': production_status(target),
-                    'reference_readiness': reference_status(target)}
+            return {**release, 'action': 'installed', 'target': str(target), 'backup': None}
 
         # Plan the entire update before creating a backup or changing destination files.
         old_manifest_path = checked_path(target, MANIFEST)
@@ -139,20 +121,20 @@ def install(source: Path, target: Path, *, update: bool = False,
             path = checked_path(target, name)
             if path.exists() and not path.is_file():
                 raise ValueError(f'Installer metadata collides with a directory: {name}')
-        backup_root = (backup_root or target.parent.parent / 'skill-update-backups').resolve()
+        backup_root = (backup_root or target.parent.parent / 'skill-update-backups').expanduser().absolute()
+        for parent in [backup_root, *backup_root.parents]:
+            if (parent.exists() or parent.is_symlink()) and is_link(parent):
+                raise ValueError(f'Backup directory is a link/reparse point: {parent}')
+        backup_root = backup_root.resolve()
         if backup_root.is_relative_to(target) or backup_root.is_relative_to(source):
             raise ValueError('Backup location must be outside the source and installed skill')
         # Backups stay outside the skills directory, so they cannot become extra menu entries.
         if backup_root == target.parent or backup_root.is_relative_to(target.parent):
             raise ValueError('Backup location must be outside the skills menu directory')
-        for parent in [backup_root, *backup_root.parents]:
-            if parent.exists() and is_link(parent):
-                raise ValueError(f'Backup directory is a link/reparse point: {parent}')
         stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
         backup = backup_root / ('ui-motion-fusion-' + stamp + '-' + uuid.uuid4().hex[:8])
         backup.mkdir(parents=True, exist_ok=False)
-        changed = [*writes, *deletes, MANIFEST, STATE,
-                   *([PACK_MANIFEST] if private_pack['present'] else [])]
+        changed = [*writes, *deletes, MANIFEST, STATE]
         originals, created = [], []
         for name in changed:
             path = checked_path(target, name)
@@ -170,7 +152,7 @@ def install(source: Path, target: Path, *, update: bool = False,
                 'preserved_modified_obsolete_files': preserved_orphans}
         write_json(backup / 'backup-plan.json', plan)
         # Failures restore only paths in this transaction; unrelated user files are untouched.
-        attempted = []
+        attempted, retired = [], []
         try:
             for name in writes:
                 destination = checked_path(target, name)
@@ -178,13 +160,17 @@ def install(source: Path, target: Path, *, update: bool = False,
                 attempted.append(name)
                 shutil.copy2(staging / name, destination)
             for name in deletes:
+                # Backing up a legacy release can take time. A file edited in
+                # the meantime must not be retired using an outdated digest.
+                path = checked_path(target, name)
+                if not path.is_file() or sha256(path) != old[name]['sha256']:
+                    preserved_orphans.append(name)
+                    continue
                 attempted.append(name)
-                checked_path(target, name).unlink()
+                path.unlink()
+                retired.append(name)
             attempted.append(MANIFEST)
             shutil.copy2(staging / MANIFEST, target / MANIFEST)
-            if private_pack['present']:
-                attempted.append(PACK_MANIFEST)
-                install_pack(source, target)
             attempted.append(STATE)
             write_json(target / STATE, {'version': incoming['version'], 'action': 'update',
                                        'backup': str(backup),
@@ -212,11 +198,10 @@ def install(source: Path, target: Path, *, update: bool = False,
                 rollback_errors.append(f'Could not save rollback status: {plan_error}')
             raise RuntimeError(f'Update failed; {plan["status"]}. Recovery backup: {backup}. {error}') from error
         return {**release, 'action': 'updated', 'target': str(target), 'backup': str(backup),
-                'written_files': len(writes), 'removed_unmodified_obsolete_files': deletes,
+                'written_files': len(writes), 'removed_unmodified_obsolete_files': retired,
+                'retired_count': len(retired),
                 'replaced_local_modifications': conflicts,
                 'preserved_modified_obsolete_files': preserved_orphans,
-                'production_readiness': production_status(target),
-                'reference_readiness': reference_status(target),
                 'local_user_files': 'Unmanaged files are preserved; colliding files require explicit replacement.'}
     finally:
         if staging.exists():
@@ -245,7 +230,7 @@ def install_for_hosts(args):
         except (OSError, ValueError) as error:
             raise RuntimeError(f'Package {result["action"]} at {package}. Failed to register {entry.host}: '
                                f'{error}. Correct the issue and retry with --update.') from error
-    result['missing_render_tools'] = [tool for tool in ('node', 'ffmpeg', 'ffprobe') if not shutil.which(tool)]
+    result['missing_render_tools'] = [name for name in ('ffmpeg', 'ffprobe') if not shutil.which(name)]
     return result
 
 
@@ -274,21 +259,21 @@ def main():
         parser.error('--target is isolated. Prepare tools separately with scripts/solo_runtime.py install.')
     try:
         result = install_for_hosts(args)
-        readiness = result['production_readiness']
         if args.brief:
             summary = ('action', 'target', 'version', 'managed_files', 'backup', 'entries',
-                       'missing_render_tools', 'replaced_local_modifications', 'preserved_modified_obsolete_files')
+                       'missing_render_tools', 'retired_count', 'replaced_local_modifications',
+                       'preserved_modified_obsolete_files')
             result = {key: result[key] for key in summary if key in result}
-            result['production_readiness'] = {'ready': readiness['ready']}
         if args.runtime:
             result['runtime'] = (solo_runtime.prepare(args.model, not args.no_asr, args.yes)
                                  if args.runtime == 'install' else solo_runtime.check(args.model, not args.no_asr))
+            result['missing_render_tools'] = [name for name in ('ffmpeg', 'ffprobe') if not result['runtime'][name]]
+        result['production_readiness'] = {'ready': result.get('runtime', {}).get('ready'),
+                                          'status': 'files-checked' if args.runtime else 'not-checked'}
         print(json.dumps(result, ensure_ascii=False, indent=2))
-        if readiness['required'] and not readiness['ready']:
-            parser.exit(2, readiness['message'] + '\n')
         if args.runtime and not result['runtime']['ready']:
             parser.exit(3, 'Skill registered. Local video tools still need attention. See runtime in the receipt.\n')
-    except (OSError, ValueError, RuntimeError) as error:
+    except (OSError, KeyError, ValueError, RuntimeError) as error:
         parser.exit(1, str(error) + '\n')
 
 if __name__ == '__main__':

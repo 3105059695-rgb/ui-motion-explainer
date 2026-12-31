@@ -6,7 +6,6 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import episode_export
 import solo_edit as edit
 import solo_story as story
 import solo_render
@@ -131,10 +130,10 @@ class StoryTests(unittest.TestCase):
         for y in range(4,8):
             k=(96*y+5)*3
             other[k:k+54]=bytes([150])*54
-        self.assertTrue(episode_export.matches_frames(image*4,image*4))
-        self.assertTrue(episode_export.matches_frames(image*4,image*2+other+image))
-        self.assertFalse(episode_export.matches_frames(image*4,other*4))
-        self.assertFalse(episode_export.matches_frames(image*4,image))
+        self.assertTrue(solo_render.matches_frames(image*4,image*4))
+        self.assertTrue(solo_render.matches_frames(image*4,image*2+other+image))
+        self.assertFalse(solo_render.matches_frames(image*4,other*4))
+        self.assertFalse(solo_render.matches_frames(image*4,image))
 
 
 class CommandTests(unittest.TestCase):

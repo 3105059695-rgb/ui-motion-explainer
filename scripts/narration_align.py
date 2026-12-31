@@ -14,7 +14,7 @@ import wave
 from xml.etree import ElementTree
 from zipfile import BadZipFile, ZipFile
 
-from caption_edit import parse_srt
+from project_io import parse_srt
 
 
 def _script(path):
@@ -165,13 +165,31 @@ def _listen(video, model, language, recognize):
     return observed, active, round(cursor / 32), method
 
 
-def _words(data):
+def _coarse(data):
+    return str(data.get("granularity", "")).lower() in ("sentence", "segment", "phrase", "cue", "line")
+
+
+def _check_word(item, text, duration, index):
+    # Short multi-character words and spoken numbers can share a real timestamp.
+    # A whole caption cannot safely time an action in the middle of that caption.
+    tokens = _tokens(text)
+    boundary = any(re.search(r"[。！？，、；：!?,;:\n]", text[left[2]:right[1]])
+                   for left, right in zip(tokens, tokens[1:]))
+    latin = sum(bool(re.fullmatch("[a-z']+", t[0])) for t in tokens)
+    if (_coarse(item) or "words" in item or boundary or latin >= 3 or len(tokens) > 5
+            or (len(tokens) >= 4 and duration > 1000) or (len(tokens) > 1 and duration > 1800)):
+        raise ValueError(f"第 {index} 项像整句字幕，不能代替逐词时间。请导出真实 words 或移除 --words 从原声识别。")
+
+
+def _words(data, *, external=True):
     if isinstance(data, (str, Path)):
         try:
             data = json.loads(Path(data).read_text(encoding="utf-8-sig"))
         except (OSError, ValueError) as exc:
             raise ValueError("词时间戳文件无法读取，请使用 UTF-8 JSON。") from exc
     if isinstance(data, dict):
+        if external and _coarse(data):
+            raise ValueError("整句时间不能代替逐词时间，请提供真实 words 或从原声识别。")
         if "words" in data:
             data = data["words"]
         elif isinstance(data.get("segments"), list):
@@ -198,6 +216,8 @@ def _words(data):
         except (TypeError, KeyError, AttributeError, OverflowError, ValueError) as exc:
             raise ValueError(f"第 {index} 个词需原文、递增且不重叠的 start/end 秒或 start_ms/end_ms 毫秒，"
                              "置信度须在 0 到 1 之间。") from exc
+        if external:
+            _check_word(item, text, b-a, index)
         rows.append(dict(text=text, start_ms=a, end_ms=b, probability=p))
     return rows
 
@@ -393,10 +413,23 @@ def _cues(text, source, rows, heard, owners, links):
             merged.append((first, last))
     out = []
     matched = {i for i, _ in links}
+    # Keep a missed opening syllable on its own side of the sentence boundary.
+    # This adjusts only the source span. Its time still requires an observed word.
+    def boundary(where):
+        if not where:
+            return 0
+        k=spans[where][0]
+        prev=spans[where-1][1]
+        for j in range(k,prev,-1):
+            if _STOP.search(text[source[j-1][2]:source[j][1]]):
+                return j
+        return k
+
     for index, (first, last) in enumerate(merged, 1):
-        start = spans[first][0] if first else 0
-        stop = spans[last+1][0] if last+1 < len(spans) else len(source)
+        start = boundary(first)
+        stop = boundary(last+1) if last+1 < len(spans) else len(source)
         begin, end = source[start][1] if start else 0, source[stop][1] if stop < len(source) else len(text)
+        begin += len(text[begin:end])-len(text[begin:end].lstrip())
         selected = words[first:last+1]
         coverage = sum(i in matched for i in range(start, stop)) / (stop-start)
         confidence = coverage * sum(w["confidence"] for w in selected) / len(selected)
@@ -493,7 +526,7 @@ def align(video: Path, script: Path, *, model=None, words=None, language=None) -
             result["cues"].append(dict(row, words=[phrase], confidence=1.0, granularity="phrase"))
     else:
         if rows is None:
-            rows = _words(raw)
+            rows = _words(raw, external=False)
         _align_words(text, rows, result)
     if rows and rows[-1]["end_ms"] > duration:
         result["problems"].append("词或字幕结束时间超过原声音轨，请核对时间单位、母带和结尾。")

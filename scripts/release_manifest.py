@@ -12,24 +12,60 @@ from urllib.parse import unquote
 
 MANIFEST = 'release-manifest.json'
 STATE = '.install-state.json'
-VERSION = '2026.12.31.2'
+VERSION = '2026.12.31.3'
 EXCLUDED_DIRS = {'.git', 'node_modules', '__pycache__', '.cache', 'cache', 'caches',
                  '.venv', 'venv', '.pytest_cache', '.mypy_cache', '.ruff_cache',
                  'runtime', 'runtimes', 'browser-cache'}
 PRIVATE_NAMES = {'.env', 'keys', 'credentials', 'credentials.json', 'secrets.json',
                  'id_rsa', 'id_ed25519', '.npmrc', '.pypirc'}
 PRIVATE_SUFFIXES = {'.pem', '.key', '.pfx', '.p12'}
-ENTRY_DOCUMENTS = ('SKILL.md', 'references/workflow.md', 'references/style-profiles.md',
-                   'references/library.md', 'references/history.md',
-                   'references/profiles/user-ui.md', 'references/profiles/fangmu.md',
-                   'references/profiles/fangmu-current.md', 'references/global-use.md',
-                   'references/semantic-directing.md', 'references/script-visual-planning.md',
-                   'references/source-study-guide.md', 'references/aigc-directing.md',
-                   'references/engine-routing.md', 'references/distribution-scope.md',
-                   'references/selection-workflow.md', 'references/aesthetic-preferences.md',
-                   'references/visual-quality.md', 'references/broll-calibration-cases.md',
-                   'references/editing-lessons.md', 'references/video-use-guide.md', 'references/aesthetic-details.md',
-                   'references/material-choice-and-photo-direction.md')
+# Keep migration support for schema 1 (including releases with thousands of old assets).
+# The Fred-only policy is applied to the incoming payload, never to the old install ledger.
+ENTRY_DOCUMENTS = ('SKILL.md', 'README.md', 'docs/install.md', 'references/solo-edit.md',
+                   'references/paired-edit.md', 'references/aesthetic-preferences.md')
+FRED_SCENES = ('compare', 'booking', 'bill', 'paper', 'quote', 'desk', 'cutline')
+FONT_DIR = 'assets/modules/director/assets/studio/fonts/'
+RUNTIME_FILES = (
+    'VERSION', 'README.md', 'LICENSE', 'SKILL.md', 'agents/openai.yaml', 'docs/install.md',
+    'install.py', 'Install-Windows.cmd', 'index.html',
+    'scripts/ui.py', 'scripts/project_io.py', 'scripts/narration_align.py',
+    'scripts/host_entries.py', 'scripts/release_manifest.py', 'scripts/verify_package.py', 'scripts/package.py',
+    'scripts/solo_runtime.py', 'scripts/solo_edit.py', 'scripts/solo_render.py',
+    'scripts/solo_materials.py', 'scripts/solo_story.py', 'scripts/fred_plan.py',
+    'scripts/fred_native/__init__.py', 'scripts/paired_edit.py', 'scripts/pair_render.py',
+    *(f'scripts/fred_native/{name}.py' for name in (*FRED_SCENES, 'ink', 'ledger', 'paint')),
+    'scripts/pair_captions.py', 'scripts/pair_alignment.py',
+    'references/aesthetic-preferences.md', 'references/solo-edit.md', 'references/paired-edit.md',
+    'assets/reference-edits/pair-review.html', 'assets/approved-ui/solo-review.html',
+    'assets/approved-ui/style.json', 'assets/approved-ui/ui-components.js',
+    'assets/approved-ui/ui-definitions.js', 'assets/approved-ui/theme.js',
+    FONT_DIR + 'NotoSansSC.ttf', FONT_DIR + 'NotoSansSC-OFL.txt',
+    'assets/fred/showcase.mp4', 'assets/fred/showcase.json', 'assets/fred/guide.json', 'assets/fred/exhibition.json',
+    *(f'assets/fred/{name}.jpg' for name in FRED_SCENES),
+    'assets/fred/first.gif', 'assets/fred/first.jpg', 'assets/fred/stage.html', 'assets/fred/stage.js', 'assets/fred/SOURCE-NOTICES.txt',
+    'assets/approved-ui/catalog.json', 'references/script-visual-planning.md',
+    'references/material-choice-and-photo-direction.md',
+)
+
+
+def check_public_file(name: str) -> None:
+    """Fail closed on stale motion packs and unreviewed media in the public tree."""
+    path = PurePosixPath(name)
+    if name in RUNTIME_FILES:
+        return
+    if name in {'.gitattributes', '.gitignore', '.github/workflows/validate-release.yml'}:
+        return
+    if name.startswith(('scripts/', 'tests/')) and path.suffix == '.py' and path.name.startswith('test_'):
+        return
+    if name.startswith(('assets/fred/', 'assets/approved-ui/')) and path.suffix in {
+            '.json', '.js', '.css', '.html', '.md', '.txt', '.svg'} and path.name != 'live.html':
+        return
+    if name.startswith(('docs/', 'references/', 'licenses/')) and path.suffix in {'.md', '.txt'}:
+        return
+    if len(path.parts) == 1 and path.name in {'AGENTS.md', 'AI-START.md', 'START-HERE.md',
+                                              'CREDITS.md', 'PROMPT.md', 'CHANGELOG.md', 'NOTICE'}:
+        return
+    raise ValueError(f'File outside the Fred release inventory: {name}')
 
 
 def sha256(path: Path) -> str:
@@ -106,6 +142,8 @@ def inventory(root: Path) -> list[Path]:
             kept.append(name)
         directories[:] = kept
         for name in sorted(names):
+            if name.lower() in {'.ds_store', 'desktop.ini', 'thumbs.db'}:
+                continue
             path = base / name
             relative = path.relative_to(root).as_posix()
             if classify(relative) == 'excluded':
@@ -113,6 +151,7 @@ def inventory(root: Path) -> list[Path]:
             checked_path(root, relative)
             if not path.is_file():
                 raise ValueError(f'Unsupported release entry: {relative}')
+            check_public_file(relative)
             files.append(path)
     return sorted(files, key=lambda p: p.relative_to(root).as_posix())
 
@@ -143,128 +182,58 @@ def validate_entry_links(root: Path) -> int:
     return count
 
 
-RUNTIME_FILES = ['assets/style-film/current-style-full.mp4','assets/style-film/manifest.json',
-    'assets/style-film/index.html','assets/rebuilt-library/index.html',
-    'assets/rebuilt-library/gallery-data.js','assets/rebuilt-library/execution.json',
-    'assets/rebuilt-library/scene-runtime.js','assets/library-runtime/implementations.json',
-    'assets/library-runtime/core-dependencies/package.json',
-    'assets/library-runtime/core-dependencies/package-lock.json',
-    'assets/semantic-motion/manifest.json','assets/semantic-motion/semantic-motion.js',
-    'assets/method-runtime/programs.json','assets/method-runtime/method-runtime.js',
-    'scripts/library_runner.py','scripts/library_html_runner.py','scripts/rebuilt_library.py',
-    'scripts/semantic_effects.py','scripts/method_programs.py','scripts/style_film.py',
-    'scripts/director.py', 'scripts/edit_session.py', 'scripts/reference_edits.py',
-    'scripts/host_entries.py', 'scripts/paired_edit.py', 'scripts/pair_render.py',
-    'scripts/solo_edit.py','scripts/solo_materials.py','scripts/solo_runtime.py',
-    'scripts/solo_story.py','scripts/narration_align.py','scripts/solo_render.py',
-    'scripts/episode_edit.py','references/solo-edit.md','assets/approved-ui/solo-stage.html',
-    'assets/approved-ui/solo-review.html',
-    'scripts/pair_alignment.py', 'scripts/pair_captions.py', 'scripts/caption_edit.py',
-    'assets/reference-edits/pair-review.html', 'references/paired-edit.md',
-    'assets/approved-ui/style.json', 'assets/modules/director/assets/studio/fonts/NotoSansSC.ttf',
-    'scripts/video_routing.py', 'references/aesthetic-details.md', 'scripts/episode_visual.py',
-    'assets/approved-ui/live.html', 'assets/motion-prompt/narration-clock.js',
-    *['assets/motion-prompt/packs/portraits/'+name for name in ('ui-components.js','ui-definitions.js','theme.js','media.js')]]
-
-
-def validate_resources(root: Path) -> dict:
-    """Validate mandatory module resources and portable approved visual inputs."""
-    required = ['SKILL.md', 'install.py', 'agents/openai.yaml',
-                'scripts/requirements.py', 'references/requirements.json',
-                'scripts/ui.py', 'scripts/scene_builder.py', 'scripts/scene_plan.py',
-                'scripts/package.py', 'scripts/verify_package.py',
-                'scripts/release_manifest.py', 'references/resource-registry.json',
-                'references/aigc-assets.json',
-                'references/library.md', 'references/profiles/registry.json',
-                'references/evidence/library-entry-correction-20261020.json',
-                'references/aesthetic-preferences.md',
-                'references/evidence/fred-default-correction-20261020.json',
-                'scripts/fredtalk_library.py', 'assets/fredtalk-library/catalog.json',
-                'assets/fredtalk-library/index.html', 'assets/fredtalk-library/LICENSE',
-                'assets/fredtalk-library/THIRD_PARTY_NOTICES.md',
-                'assets/fredtalk-library/README.md', 'assets/fredtalk-library/upstream-license-scope.md']
-    required += RUNTIME_FILES
-    for name in required:
-        if not checked_path(root, name).is_file():
-            raise ValueError(f'Missing required release file: {name}')
-    import requirements
-    requirements.load(root)  # Every registered current requirement must ship in full.
-    registry = read_json(root / 'references/resource-registry.json')
-    modules = []
-    for module in registry['modules']:
-        # Optional external/private modules are declarations for explicit local use;
-        # they are not installation dependencies or package members.
-        if not module.get('required_for_install', True):
-            continue
-        module_path = module['path']
-        if module_path != '.':
-            checked_path(root, module_path)
-        for item in set(module.get('required', []) + list(module.get('commands', {}).values())):
-            name = item if module_path == '.' else f'{module_path}/{item}'
-            path = checked_path(root, name)
-            if not path.exists():
-                raise ValueError(f'Missing module resource ({module["id"]}): {name}')
-            if path.is_dir() and not any(p.is_file() for p in path.rglob('*')):
-                raise ValueError(f'Empty required module resource: {name}')
-        modules.append(module['id'])
-    # Keep historical evidence; validate the current cross-chat default separately.
-    historical = root / 'references/evidence/fred-reference-approved-20261015.json'
-    anchors = read_json(historical).get('direction_contract', {}).get('visual_calibration', {}).get('anchors', []) if historical.is_file() else []
-    import style_registry
-    style_config = read_json(root / style_registry.REGISTRY)
-    expected_direction = style_config.get('unified_production', {}).get('default_direction', {}).get('id')
-    default_style = style_registry.resolve(root, root=root, registry=style_config)
-    if (default_style.get('ui_direction_source') != 'fred-talk-default'
-            or not default_style.get('style_references_ready')
-            or not expected_direction
-            or [d['id'] for d in default_style.get('reference_directions', [])] != [expected_direction]):
-        raise ValueError('The persistent Fred Talk default or its reference resources are unavailable.')
-    catalog = read_json(root / 'references/aigc-assets.json')
-    styles = [s for s in catalog['style_sets'] if s['id'] == 'qiuzhi-girl-painterly']
-    if len(styles) != 1:
-        raise ValueError('Exactly one approved girl style must be available')
-    style = styles[0]
-    characters = style['character_references']
-    approved_ids = set(style['approval']['approved_asset_ids'])
-    scenes = [a for a in style['assets'] if a.get('gallery_asset_id') in approved_ids]
-    if len(characters) != 2 or len(scenes) != 8 or len(approved_ids) != 8:
-        raise ValueError('The approved girl pack requires 2 style reference images and 8 scenes')
-    images = [*characters, *[scene['image_path'] for scene in scenes]]
-    if len(set(images)) != 10:
-        raise ValueError('Girl style and scene references must be 10 distinct images')
-    for name in images:
+def validate_resources(root: Path, managed=None) -> dict:
+    """Check the actual portable entry points, review views and Fred-only demonstration."""
+    for name in RUNTIME_FILES:
         path = checked_path(root, name)
-        if not path.is_file() or not path.stat().st_size:
-            raise ValueError(f'Missing approved girl image: {name}')
-    import fredtalk_library
-    fredtalk_rows = [row for row in fredtalk_library.records(root, include_archived=True, include_unavailable=True)
-                     if row.get('source_access') == 'public']
-    if not fredtalk_rows:
-        raise ValueError('FredTalk active public source catalog is empty')
-    for row in fredtalk_rows:
-        resolved = fredtalk_library.resolve_sources(root, row['id'])
-        if not resolved['available']:
-            raise ValueError('FredTalk source integrity failed for ' + row['id'] + ': ' + '; '.join(resolved['issues']))
-    return {'required_modules': modules, 'active_document_links': validate_entry_links(root),
-            'fredtalk_active_public_sources_verified': len(fredtalk_rows),
-            'historical_fred_visual_anchors': len(anchors),
-            'default_ui_direction': expected_direction,
-            'girl_identity_images': len(characters), 'girl_scene_images': len(scenes)}
+        if (managed is not None and name not in managed) or not path.is_file() or not path.stat().st_size:
+            raise ValueError(f'Missing required release file: {name}')
+    version = (root / 'VERSION').read_text(encoding='utf-8-sig').strip()
+    skill = (root / 'SKILL.md').read_text(encoding='utf-8-sig')
+    header = re.match(r'\A---\n(.*?)\n---(?:\n|$)', skill, re.S)
+    if not header or not re.search(r'^name:[ \t]*ui-motion-fusion[ \t]*$', header[1], re.M):
+        raise ValueError('SKILL.md must declare name: ui-motion-fusion')
+    match = re.search(r'^[ \t]*version:[ \t]*["\']?([0-9.]+)["\']?[ \t]*$', header[1], re.M)
+    if not match or match[1] != version:
+        raise ValueError('SKILL.md version must match VERSION')
+    if not read_json(root / 'assets/approved-ui/style.json'):
+        raise ValueError('Empty UI style data')
+    guide = read_json(root / 'assets/fred/guide.json')
+    if (not isinstance(guide, list) or len(guide) != len(FRED_SCENES)
+            or any(not isinstance(row, dict) or row.get('id') != name or row.get('sheet') != name + '.jpg'
+                   for row, name in zip(guide, FRED_SCENES))):
+        raise ValueError('Fred guide and scene sheets must match the seven supported scenes.')
+    demo = read_json(root / 'assets/fred/showcase.json')
+    scenes = demo.get('scenes', []) if isinstance(demo, dict) else []
+    if (not isinstance(scenes, list) or len(scenes) != len(FRED_SCENES)
+            or any(not isinstance(s, dict) or s.get('kind') != 'fred' or s.get('id') != name
+                   for s, name in zip(scenes, FRED_SCENES))):
+        raise ValueError('The showcase must cover the seven Fred scenes exactly once.')
+    with (root / 'assets/fred/showcase.mp4').open('rb') as stream:
+        if stream.read(8)[4:] != b'ftyp':
+            raise ValueError('Invalid Fred showcase MP4 header')
+    if (root / 'assets/reference-edits/pair-review.html').read_text(encoding='utf-8-sig').count('__PAIR_JSON__') != 1:
+        raise ValueError('Missing paired review template placeholder')
+    return {'skill_version': version, 'fred_scenes': len(scenes),
+            'active_document_links': validate_entry_links(root)}
 
 
 def read_manifest(root: Path) -> dict:
     data = read_json(checked_path(root, MANIFEST))
-    if data.get('schema_version') != 1 or data.get('name') != 'ui-motion-fusion':
+    if not isinstance(data, dict) or data.get('schema_version') != 1 or data.get('name') != 'ui-motion-fusion':
         raise ValueError('Unsupported release manifest')
     if not data.get('version') or not isinstance(data.get('files'), list) or not data['files']:
         raise ValueError('Incomplete release manifest')
     names = set()
     for row in data['files']:
-        name = relative_path(row['path'])
+        if not isinstance(row, dict):
+            raise ValueError('Malformed release manifest entry')
+        name = relative_path(row.get('path'))
         if classify(name) != 'included' or name.casefold() in names:
             raise ValueError(f'Forbidden or duplicate manifest path: {name}')
         names.add(name.casefold())
-        if not isinstance(row.get('size'), int) or row['size'] < 0 or not re.fullmatch('[0-9a-f]{64}', row.get('sha256', '')):
+        if (type(row.get('size')) is not int or row['size'] < 0 or not isinstance(row.get('sha256'), str)
+                or not re.fullmatch('[0-9a-f]{64}', row['sha256'])):
             raise ValueError(f'Invalid manifest metadata: {name}')
     return data
 
@@ -273,30 +242,39 @@ def verify_release(root: Path, *, exact: bool = True) -> dict:
     root = root.resolve()
     data = read_manifest(root)
     for row in data['files']:
+        check_public_file(row['path'])
         path = checked_path(root, row['path'])
         if not path.is_file() or path.stat().st_size != row['size'] or sha256(path) != row['sha256']:
             raise ValueError(f'Release file hash mismatch: {row["path"]}')
+    expected = {row['path'] for row in data['files']}
     if exact:
-        expected = {row['path'] for row in data['files']}
         actual = {path.relative_to(root).as_posix() for path in inventory(root)}
         if actual != expected:
             raise ValueError('Release inventory differs: ' + json.dumps({
                 'unmanaged': sorted(actual - expected), 'missing': sorted(expected - actual)}, ensure_ascii=False))
-    resources = validate_resources(root)
+    resources = validate_resources(root, expected)
+    if data['version'] != resources['skill_version']:
+        raise ValueError('Manifest version must match VERSION')
     return {'ok': True, 'version': data['version'], 'managed_files': len(data['files']),
             'bytes': sum(row['size'] for row in data['files']), **resources,
             'scope': 'Managed file integrity and portable required resources; not aesthetic or full A/V approval.'}
 
 
-def build_manifest(root: Path, version: str = VERSION) -> dict:
+def build_manifest(root: Path, version: str | None = None) -> dict:
     root = root.resolve()
     resources = validate_resources(root)
+    if version is None:
+        version = resources['skill_version']
+    if version != resources['skill_version']:
+        raise ValueError('Requested version must match VERSION')
     files = inventory(root)
+    if len({p.relative_to(root).as_posix().casefold() for p in files}) != len(files):
+        raise ValueError('Release contains a case-insensitive filename collision')
     result = {'schema_version': 1, 'name': 'ui-motion-fusion', 'version': version,
               'resources': resources,
               'files': [{'path': path.relative_to(root).as_posix(), 'size': path.stat().st_size,
                          'sha256': sha256(path)} for path in files]}
-    (root / MANIFEST).write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    checked_path(root, MANIFEST).write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
     return result
 
 

@@ -22,13 +22,51 @@ jobs:
           python-version: '3.11'
       - name: Verify release bytes and required resources
         run: python -B -X utf8 scripts/verify_package.py
-      - name: Install drawing test dependencies
+      - name: Test isolated registration, updates, privacy and rollback
+        run: python -B -X utf8 -m unittest discover -s tests -p "test_install_release.py" -v
+      - name: Prepare rendering tools for fixtures with real word timings
         run: |
-          python -m pip install Pillow==12.2.0
-          npm install --prefix "${{ runner.temp }}/fusion-test-tools" --no-save --ignore-scripts --no-audit --no-fund typescript@5.9.3
-      - name: Test routing, current contracts and directing
-        env:
-          UI_MOTION_NODE_MODULES: ${{ runner.temp }}/fusion-test-tools/node_modules
-        run: python -B -X utf8 -m unittest discover -s scripts -p "test_*.py"
-      - name: Test install, update, privacy and rollback
-        run: python -B -X utf8 -m unittest discover -s tests -p "test_install_release.py"
+          python -m pip install --only-binary=:all: "Pillow>=10,<13" "numpy>=1.24,<3" "playwright>=1.50,<2" "ffmpeg-binaries-compat==1.1.0"
+          python -B -X utf8 scripts/solo_runtime.py install --no-asr --yes
+      - name: Expose the existing media binaries to integration tests
+        shell: python
+        run: |
+          import os
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, 'scripts')
+          from solo_runtime import check
+          tools = check(needs_asr=False)
+          assert tools['ready'], tools['missing']
+          with open(os.environ['GITHUB_PATH'], 'a', encoding='utf-8') as paths:
+              for name in ('ffmpeg', 'ffprobe'):
+                  print(Path(tools[name]).parent, file=paths)
+      - name: Test Fred motion, narration, materials and paired editing
+        run: python -B -X utf8 -m unittest discover -s scripts -p "test_*.py" -v
+      - name: Verify ZIP and run the installed command from another directory
+        shell: python
+        run: |
+          import os
+          from pathlib import Path
+          from subprocess import run
+          import sys
+          from tempfile import TemporaryDirectory
+          import zipfile
+          root = Path.cwd()
+          with TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp:
+              base = Path(tmp).resolve()
+              env = dict(os.environ, CODEX_HOME=str(base / 'codex'), WORKBUDDY_HOME=str(base / 'workbuddy'))
+              def invoke(script, *args):
+                  run([sys.executable, '-B', '-X', 'utf8', str(script), *args], check=True, cwd=base, env=env)
+              archive = base / 'skill.zip'
+              invoke(root / 'scripts/package.py', '--out', str(archive))
+              with zipfile.ZipFile(archive) as bundle:
+                  bundle.extractall(base / 'unpacked')
+              source = base / 'unpacked/ui-motion-fusion'
+              invoke(source / 'install.py', '--host', 'both', '--slash', '--brief', '--runtime', 'check', '--no-asr')
+              main = base / 'codex/skills/ui-motion-fusion'
+              assert (base / 'codex/prompts/ui-motion-fusion.md').is_file()
+              assert (base / 'workbuddy/skills/ui-motion-fusion/SKILL.md').is_file()
+              invoke(main / 'scripts/verify_package.py', '--installed')
+              invoke(main / 'scripts/ui.py', 'direct', '--', 'solo', '--help')
+              invoke(main / 'scripts/ui.py', 'direct', '--', 'pair', '--check')
