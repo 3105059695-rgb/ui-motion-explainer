@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' file: blob: data:; base-uri 'none'; form-action 'none'">
+<title>双片校时 · UI Motion Fusion</title>
+<style>
+:root{--ink:#0b0b0f;--sub:#62616c;--line:#dedee5;--focus:#d6c2ff;--paper:#f6f5f9;--violet:#5e389d}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1250px;padding:0 clamp(14px,3vw,40px) 44px;color:var(--ink);background:white;font:15px/1.55 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+button,select,input[type=range],summary{cursor:pointer}
+button{min-height:38px;padding:6px 14px;border:1px solid var(--line);border-radius:8px;background:white;font-size:14px;font-weight:650}
+button:hover{background:var(--paper);border-color:#a9a7b4}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #9563fb;outline-offset:2px}
+[hidden]{display:none!important}
+small,.sub{color:var(--sub);font-size:13px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(21px,2vw,28px);letter-spacing:-.04em;line-height:1.2}
+h2{font-size:18px;letter-spacing:-.02em}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.push{margin-left:auto}
+.primary{background:var(--ink);color:white;border-color:var(--ink)}
+.primary:hover{background:#323039}
+.accent{background:var(--focus);border-color:transparent;color:var(--ink)}
+.accent:hover{background:#e4d6ff}
+.plain{background:none;border:0;color:var(--sub);padding:5px}
+header{padding:22px 0 16px}
+.mark{width:33px;height:28px;background:var(--ink);border:3px solid var(--ink);border-radius:7px;display:flex;gap:3px;padding:2px}
+.mark::before,.mark::after{content:"";width:50%;background:white;border-radius:2px}
+.mark::after{background:var(--focus)}
+#progress{font-variant-numeric:tabular-nums}
+#players{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1px;background:#393840;color:white;border-radius:14px;overflow:hidden}
+.deck{min-width:0;background:var(--ink)}
+.deck-head,.transport{padding:9px 15px;flex-wrap:nowrap}
+.deck-head{font-size:14px}
+.deck-head small,.transport small{color:#c8c6d0;font-size:12px}
+.deck-head small{max-width:68%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stage{height:clamp(205px,25vw,390px);background:#151519;position:relative;overflow:hidden}
+@media(min-width:601px){.portraits .stage{height:clamp(280px,47vh,535px)}}
+video{display:block;width:100%;height:100%;object-fit:contain}
+.letterbox{position:absolute;overflow:hidden;touch-action:none;cursor:crosshair;user-select:none}
+#rect{position:absolute;pointer-events:none;border:2px solid var(--focus);box-shadow:0 0 0 200vmax #0b0b0f85,0 0 0 1px #0b0b0f inset}
+.transport button{padding:4px 6px;background:transparent;color:white;border-color:transparent;min-width:34px;min-height:34px}
+.transport button:hover{background:#393840}
+.transport input{margin:0;width:100%;min-width:26px;height:32px;accent-color:var(--focus)}
+.time{font:13px/1.4 ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.transport .time{color:var(--focus)}
+.bar{padding:12px 0;border-bottom:1px solid var(--line)}
+#notice{flex:1 1 260px;overflow-wrap:anywhere}
+.error{color:#b22b26}
+.workspace{display:grid;grid-template-columns:minmax(0,38fr) minmax(0,62fr);gap:clamp(20px,3vw,40px);padding-top:18px}
+.heading{margin-bottom:12px}
+#lines{max-height:440px;overflow:auto;overscroll-behavior:contain;padding-right:4px}
+#lines button{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;width:100%;text-align:left;padding:11px 12px;border:1px solid transparent;border-bottom-color:var(--line);border-radius:0;font-weight:500;overflow-wrap:anywhere}
+#lines .copy{grid-column:1/-1}
+#lines button[aria-current=true]{background:#f2ecff;border-color:#b79bea;border-radius:9px;font-weight:700}
+#lines button:focus-visible{outline-offset:-3px}
+.badge{display:inline-block;justify-self:end;border-radius:5px;font-size:12px;color:var(--violet);font-weight:700}
+.badge[data-state=confirmed]{color:#156347}
+.badge[data-state=review]{color:#97440c}
+.badge[data-state=empty]{color:var(--sub)}
+#quote{font-size:17px;font-weight:650;overflow-wrap:anywhere}
+#reason{margin:4px 0 12px;overflow-wrap:anywhere}
+.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+label,.field-title{display:block;font-size:13px;font-weight:600}
+input:not([type=range]),textarea{display:block;width:100%;min-width:0;background:white;border:1px solid #cccbd5;border-radius:7px;font-size:15px;font-weight:500;padding:8px 9px;margin-top:5px}
+textarea{resize:vertical}
+input[type=number]{font-variant-numeric:tabular-nums}
+#editor .field{margin-top:13px}
+.fields .plain{font-size:12px;min-height:31px;color:var(--violet);padding:4px 0;text-align:left}
+#layouts{gap:6px;margin-top:6px}
+#layouts button{min-height:35px;font-size:13px;padding:6px 12px}
+#layouts button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:white}
+#crop{margin-top:10px;padding:12px;background:var(--paper);border-radius:9px}
+#crop .fields{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:6px}
+#crop input{padding:7px 4px}
+#remove{color:#a33526}
+.actions{margin:16px 0 8px}
+details{margin:10px 0}
+summary{font-size:13px;color:var(--sub)}
+footer{border-top:1px solid var(--line);margin-top:22px;padding-top:16px}
+dialog{padding:12px;border:none;border-radius:14px;width:min(920px,96vw);max-width:none}
+dialog::backdrop{background:#0b0b0fc2}
+dialog video{height:auto;max-height:72vh;background:var(--ink);margin-top:9px}
+@media(max-width:820px){
+ .workspace{grid-template-columns:1fr;gap:16px}
+ #lines{max-height:174px}
+ .transport{padding:5px 8px;gap:6px}
+ .deck-head{padding:8px 11px}
+ .deck-head small{max-width:53%}
+ .stage{height:clamp(160px,25vw,260px)}
+ .heading{margin-bottom:7px}
+}
+@media(max-width:600px){
+ body{padding-bottom:26px}
+ header{padding:14px 0 11px;gap:7px!important}
+ header .mark{width:27px;height:25px;padding:1px}
+ header button{padding:5px 9px;font-size:13px}
+ #progress{order:4;width:100%}
+ #players:not(.portraits){grid-template-columns:1fr}
+ .stage{height:clamp(154px,46vw,265px)}
+ .portraits .stage{height:min(65vw,32vh)}
+ .portraits .transport{flex-wrap:wrap;justify-content:space-between}
+ .portraits .transport input{order:3;flex-basis:100%;height:24px}
+ .bar{gap:6px;padding:9px 0}
+ .bar button{font-size:13px;padding:6px 10px}
+ .fields{gap:8px}
+ input:not([type=range]),textarea{padding:8px 5px;font-size:16px}
+ .actions{gap:6px}
+ .actions button{font-size:13px;padding:6px 9px}
+ .actions button.plain{padding:4px}
+ #layouts button{padding:6px 10px}
+}
+</style>
+</head>
+<body>
+<header class="row">
+  <span class="mark" aria-hidden="true"></span><h1>双片校时</h1>
+  <small id="progress"></small>
+  <div class="row push">
+    <button id="watch" hidden>看成片</button>
+    <button class="primary" id="download">保存剪点 ↓</button>
+  </div>
+</header>
+<main>
+  <section id="players" aria-label="双片对照">
+    <div class="deck">
+      <div class="row deck-head"><strong>口播原声</strong><small id="voiceCue" class="push"></small></div>
+      <div class="stage"><video id="source" playsinline preload="metadata" aria-label="口播原片"></video></div>
+      <div class="row transport">
+        <button aria-label="播放口播" id="playVoice">▶</button>
+        <input aria-label="口播进度" type="range" id="voiceSeek" value="0" min="0" step="1">
+        <span class="time" id="voiceTime">00:00.000</span>
+      </div>
+    </div>
+    <div class="deck">
+      <div class="row deck-head"><strong>演示静音</strong><small id="demoCue" class="push"></small></div>
+      <div class="stage">
+        <video id="demo" playsinline muted preload="metadata" aria-label="演示原片"></video>
+        <div id="target" class="letterbox" hidden><div id="rect" hidden></div></div>
+      </div>
+      <div class="row transport">
+        <button aria-label="播放演示" id="playDemo">▶</button>
+        <input aria-label="演示进度" type="range" id="demoSeek" value="0" min="0" step="1">
+        <span class="time" id="demoTime">00:00.000</span>
+      </div>
+    </div>
+  </section>
+  <div class="row bar">
+    <button id="preview" class="accent">▶ 联动试播</button>
+    <button id="mark">取两个播放点</button>
+    <small id="notice" role="status" aria-live="polite">点原句定位，拖动两条进度条，听到关键词时对照演示动作。</small>
+  </div>
+  <div class="workspace" id="workspace">
+    <section>
+      <div class="row heading">
+        <h2>口播原句</h2>
+        <button class="plain push" id="next">下一处待核 ↓</button>
+      </div>
+      <nav id="lines" aria-label="按原句定位"></nav>
+    </section>
+    <section id="editor">
+      <div class="row heading">
+        <h2>剪点</h2><span class="badge" id="status"></span>
+        <button class="plain push" id="add">本句再加一段</button>
+        <button class="plain" id="reset">还原本句</button>
+      </div>
+      <p id="quote"></p>
+      <p id="reason" class="sub"></p>
+      <div class="fields">
+        <div><label>口播入点（秒）<input id="at" type="number" min="0" step="0.001" inputmode="decimal"></label><button class="plain" id="toAt">取口播位置</button></div>
+        <div><label>演示入点（秒）<input id="start" type="number" min="0" step="0.001" inputmode="decimal"></label><button class="plain" id="toStart">取演示位置</button></div>
+        <div><label>时长（秒）<input id="duration" type="number" min="0.6" step="0.001" inputmode="decimal"></label><button class="plain" id="end">以演示位置结束</button></div>
+      </div>
+      <span class="field-title">演示画面</span>
+      <div class="row" id="layouts" role="group" aria-label="演示画面布局">
+        <button data-layout="full">全屏演示</button>
+        <button data-layout="split">与口播同框</button>
+        <button data-layout="focus">局部放大</button>
+      </div>
+      <div id="crop" hidden>
+        <p class="sub"><button id="locate" class="plain">↑ 在演示画面框选</button> 或填相对画面的比例（0 到 1）。</p>
+        <div class="fields">
+          <label>左边距<input id="x" type="number" min="0" max="1" step="0.001" inputmode="decimal"></label>
+          <label>上边距<input id="y" type="number" min="0" max="1" step="0.001" inputmode="decimal"></label>
+          <label>宽度<input id="w" type="number" min="0" max="1" step="0.001" inputmode="decimal"></label>
+          <label>高度<input id="h" type="number" min="0" max="1" step="0.001" inputmode="decimal"></label>
+        </div>
+      </div>
+      <label class="field">要看清的结果<input id="intent" placeholder="动作完成后，观众应该看到什么？"></label>
+      <details id="more">
+        <summary>触发词与下一镜</summary>
+        <label class="field">触发词或原句<textarea id="phrase" rows="2"></textarea></label>
+        <label class="field">连续片段代号<input id="handoff" placeholder="可选，相邻两段用同一代号"></label>
+        <small>连续片段的口播和演示需分别首尾相连，布局与放大框一致。</small>
+      </details>
+      <div class="row actions">
+        <button id="approve" class="primary">确认本段</button>
+        <button id="keep">保留待核</button>
+        <button class="plain push" id="remove">删除剪点</button>
+      </div>
+      <p class="sub" id="feedback" role="status" aria-live="polite"></p>
+    </section>
+  </div>
+</main>
+<footer id="tips" class="sub">联动试播只对照时间。留够时间看清动作结果，再确认剪点。下载「剪点.json」后交回 AI 渲染，页面中的原视频不会被改写。</footer>
+<dialog id="viewer" aria-label="已渲染的成片">
+  <div class="row"><h2>已渲染的成片</h2><button class="push" id="close">关闭</button></div>
+  <video id="output" controls playsinline preload="none"></video>
+</dialog>
+<script type="application/json" id="project">__PAIR_JSON__</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const data = JSON.parse($('project').textContent);
+const source = $('source'), demo = $('demo');
+const labels = {empty:'未插入', review:'待核', matched:'字幕匹配', confirmed:'已确认'};
+const rows = data.voice.map(cue => ({cue, cut:null}));
+const byLine = new Map(rows.map(row => [row.cue.id, row]));
+for (const cut of data.cuts) {
+  const row = byLine.get(cut.line);
+  if (!row) throw Error('未找到剪点对应的原句');
+  if (row.cut) rows.push({cue:row.cue, cut});
+  else row.cut = cut;
+}
+rows.sort((a,b) => a.cue.start_ms-b.cue.start_ms || (a.cut?.at_ms||0)-(b.cut?.at_ms||0));
+const allCuts = () => rows.flatMap(r => r.cut ? [r.cut] : []).sort((a,b) => a.at_ms-b.at_ms);
+const secs = ms => (ms/1000).toFixed(3);
+const ms = video => Math.round(video.currentTime*1000);
+const num = id => Math.round($(id).valueAsNumber*1000);
+const clamp = (v, min, max) => Math.max(min, Math.min(max,v));
+const clock = t => String(Math.floor(t/60000)).padStart(2,'0') + ':' + secs(t%60000).padStart(6,'0');
+let selected, layout, edited = false, dirty = false, session = null;
+const msg = (id,text,bad=false) => {
+  $(id).textContent = text;
+  $(id).classList.toggle('error',bad);
+};
+function say(text,bad=false) {
+  msg('feedback',text,bad);
+  msg('notice',text,bad);
+}
+function cueAt(cues,t) {
+  let lo = 0, hi = cues.length;
+  while (lo<hi) {
+    const mid = (lo+hi)>>1;
+    if (cues[mid].end_ms<=t) lo=mid+1;
+    else hi=mid;
+  }
+  if (lo<cues.length && t>=cues[lo].start_ms) return cues[lo];
+}
+function stop() {
+  session = null;
+  source.pause();
+  demo.pause();
+  $('preview').textContent = '▶ 联动试播';
+}
+function seek(video,t) {
+  video.currentTime = t/1000;
+}
+function deck(video,url,name,kind,cues,limit) {
+  const btn = $('play'+name), slider = $(kind+'Seek');
+  const label = kind==='voice' ? '口播' : '演示';
+  slider.max = limit;
+  function sync() {
+    const t = ms(video);
+    slider.value = t;
+    slider.setAttribute('aria-valuetext',clock(t));
+    $(kind+'Time').textContent = clock(t);
+    const cue = cueAt(cues,t);
+    const caption = $(kind+'Cue');
+    caption.textContent = cue ? cue.text : '共 '+clock(limit);
+    caption.title = caption.textContent;
+    btn.textContent = video.paused ? '▶' : 'Ⅱ';
+    btn.setAttribute('aria-label',(video.paused ? '播放':'暂停')+label);
+  }
+  for (const event of ['timeupdate','seeked','play','pause','loadedmetadata']) {
+    video.addEventListener(event,sync);
+  }
+  video.addEventListener('loadedmetadata',() => {
+    const portrait = v => v.videoHeight>v.videoWidth;
+    $('players').classList.toggle('portraits',portrait(source)&&portrait(demo));
+    fitBox();
+  });
+  video.addEventListener('error',() => {
+    stop();
+    $(kind+'Cue').textContent = label+'载入失败';
+    btn.disabled = slider.disabled = true;
+    msg('notice',label+'未能载入，请检查视频路径和格式。仍可手填剪点。',true);
+  });
+  slider.oninput = () => { stop(); seek(video,Number(slider.value)); sync(); };
+  btn.onclick = () => {
+    const paused = video.paused;
+    stop();
+    if (paused) video.play().catch(error => {
+      if (error.name!=='AbortError') msg('notice',label+'无法播放，请检查文件。',true);
+    });
+  };
+  video.src = url;
+}
+function bounds(cut) {
+  const {at_ms:a,in_ms:b,duration_ms:d} = cut;
+  if (![a,b,d].every(Number.isSafeInteger) || b<0 || d<=0) return '请填入有效的两个入点和时长。';
+  if (a<selected.cue.start_ms || a+d>selected.cue.end_ms) return '口播片段超出本句，请调整入点或缩短时长。';
+  if (b+d>data.demo_duration_ms) return '演示片段超出原片，请调整入点或缩短时长。';
+}
+$('preview').onclick = async () => {
+  if (session) { stop(); return; }
+  const cut = read();
+  const error = bounds(cut);
+  if (error) return say(error,true);
+  stop();
+  session = cut;
+  seek(source,cut.at_ms);
+  seek(demo,cut.in_ms);
+  $('preview').textContent = 'Ⅱ 暂停试播';
+  msg('notice','口播带声，演示静音。试播结束时停在结果画面。');
+  function tick() {
+    if (session!==cut) return;
+    const elapsed = ms(source)-cut.at_ms;
+    if (elapsed>=cut.duration_ms || source.ended || demo.ended) {
+      stop();
+      // Stay inside the selected interval, including at a hard cut.
+      seek(source,cut.at_ms+cut.duration_ms-1);
+      seek(demo,cut.in_ms+cut.duration_ms-1);
+      msg('notice','已到段尾。若结果一闪而过，延长时长或提前演示入点。');
+      return;
+    }
+    const target = cut.in_ms+elapsed;
+    if (!demo.seeking && !source.seeking && elapsed>=0 && Math.abs(ms(demo)-target)>100) seek(demo,target);
+    requestAnimationFrame(tick);
+  }
+  try {
+    await Promise.all([source.play(),demo.play()]);
+    tick();
+  } catch {
+    if (session===cut) {
+      stop();
+      msg('notice','未能联动播放，请检查两段视频是否均可单独播放。',true);
+    }
+  }
+};
+
+// Fit the selection layer to the video pixels inside object-fit:contain.
+const target = $('target'), rect = $('rect'), axes = ['x','y','w','h'];
+const focusValues = () => axes.map(id => $(id).valueAsNumber);
+function fitBox() {
+  if (!demo.videoWidth || !demo.clientWidth) return;
+  const scale = Math.min(demo.clientWidth/demo.videoWidth,demo.clientHeight/demo.videoHeight);
+  const w = demo.videoWidth*scale, h = demo.videoHeight*scale;
+  Object.assign(target.style,{width:w+'px',height:h+'px',
+    left:(demo.clientWidth-w)/2+'px',top:(demo.clientHeight-h)/2+'px'});
+}
+new ResizeObserver(fitBox).observe(demo);
+$('locate').onclick = () => demo.scrollIntoView({block:'center'});
+function validBox([x,y,w,h]) {
+  return x>=0 && y>=0 && w>=.02 && h>=.02 && x+w<=1+1e-10 && y+h<=1+1e-10;
+}
+function draw(box) {
+  const [x,y,w,h] = box;
+  rect.hidden = !validBox(box);
+  Object.assign(rect.style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'});
+}
+function setBox(box) {
+  axes.forEach((id,i) => $(id).value = box?.[i] ?? '');
+  draw(focusValues());
+}
+function point(e) {
+  const b = target.getBoundingClientRect();
+  return [clamp((e.clientX-b.left)/b.width,0,1),clamp((e.clientY-b.top)/b.height,0,1)]
+    .map(v => Math.round(v*1000));
+}
+let anchor;
+target.onpointerdown = e => {
+  if (!e.isPrimary || e.button!==0) return;
+  stop();
+  target.setPointerCapture(e.pointerId);
+  anchor = point(e);
+};
+function selection(e) {
+  const [x,y] = point(e), [a,b] = anchor;
+  return [Math.min(x,a),Math.min(y,b),Math.abs(x-a),Math.abs(y-b)].map(v => v/1000);
+}
+target.onpointermove = e => { if (anchor && e.isPrimary) draw(selection(e)); };
+target.onpointerup = e => {
+  if (!anchor || !e.isPrimary) return;
+  const box = selection(e);
+  anchor = null;
+  if (validBox(box)) { setBox(box); changed(); }
+  else { draw(focusValues()); msg('notice','请拖出稍大的范围，宽度与高度至少各占 2%。',true); }
+};
+target.onlostpointercapture = () => { anchor = null; draw(focusValues()); };
+function setLayout(value) {
+  layout = value;
+  for (const btn of $('layouts').children) btn.setAttribute('aria-pressed',String(btn.dataset.layout===layout));
+  target.hidden = $('crop').hidden = layout!=='focus';
+  fitBox();
+}
+for (const btn of $('layouts').children) btn.onclick = () => {
+  if (layout===btn.dataset.layout) return;
+  setLayout(btn.dataset.layout);
+  changed();
+  if (layout==='focus') msg('notice','在演示画面拖动框选。');
+};
+
+// Keep an edit separate until the user explicitly confirms or keeps a draft.
+function read() {
+  const cut = {...selected.cut,line:selected.cue.id, at_ms:num('at'), in_ms:num('start'),
+    duration_ms:num('duration'), phrase:$('phrase').value.trim(), layout};
+  if (cut.in_ms!==selected.cut?.in_ms) {
+    const cue = cueAt(data.demo_cues || [],cut.in_ms);
+    if (cue) cut.demo_line = cue.id;
+    else delete cut.demo_line;
+  }
+  if (layout==='focus') cut.focus = focusValues();
+  else delete cut.focus;
+  for (const id of ['intent','handoff']) {
+    const text = $(id).value.trim();
+    if (text) cut[id] = text;
+    else delete cut[id];
+  }
+  return cut;
+}
+function check(cut,confirming) {
+  const error = bounds(cut);
+  if (error) return error;
+  if (!cut.phrase || !selected.cue.text.includes(cut.phrase)) {
+    $('more').open = true;
+    return '触发词须来自本句原话。';
+  }
+  if (cut.focus && !validBox(cut.focus)) return '请框选演示重点，宽和高至少为 0.02，方框不能超出画面。';
+  if (confirming && cut.duration_ms<600) return '这段不足 0.6 秒，请延长或先保留待核。';
+  if (rows.some(r => r!==selected && r.cut && cut.at_ms<r.cut.at_ms+r.cut.duration_ms &&
+      r.cut.at_ms<cut.at_ms+cut.duration_ms)) return '与已有剪点重叠。请缩短片段或调整入点。';
+}
+function badHandoff(cuts) {
+  const groups = new Map();
+  for (const c of cuts) if (c.handoff) {
+    if (!groups.has(c.handoff)) groups.set(c.handoff,[]);
+    groups.get(c.handoff).push(c);
+  }
+  for (const [id,group] of groups) {
+    if (group.length<2 || group.some((c,i) => {
+      if (!i) return false;
+      const prev = group[i-1];
+      return prev.at_ms+prev.duration_ms!==c.at_ms || prev.in_ms+prev.duration_ms!==c.in_ms ||
+        prev.layout!==c.layout || JSON.stringify(prev.focus)!==JSON.stringify(c.focus);
+    })) return id;
+  }
+}
+function badge(node,state) {
+  node.dataset.state = state;
+  node.textContent = labels[state];
+}
+function update() {
+  let approved = 0, pending = 0, matched = 0;
+  for (const row of rows) {
+    const state = row.cut?.status || 'empty';
+    if (state==='confirmed') approved++;
+    else if (state==='review') pending++;
+    else if (state==='matched') matched++;
+    badge(row.badge,state);
+    row.time.textContent = clock(row.cut?.at_ms ?? row.cue.start_ms);
+    row.btn.setAttribute('aria-current',String(row===selected));
+  }
+  $('progress').textContent = approved+' 已确认 · '+pending+' 待核'+(matched ? ' · '+matched+' 字幕匹配' : '')+(dirty || edited ? ' · 尚未下载' : '');
+  $('next').textContent = pending ? '下一处待核 ↓' : '下一处匹配 ↓';
+  $('next').disabled = !(pending || matched);
+  $('add').hidden = $('remove').hidden = !selected.cut;
+  $('reset').disabled = !edited;
+  $('approve').disabled = !edited && selected.cut?.status==='confirmed';
+  $('keep').textContent = selected.cut ? '保留待核':'添加待核';
+  badge($('status'),edited ? 'review' : selected.cut?.status || 'empty');
+  if (edited) $('status').textContent = '编辑中';
+}
+function makeButton(row) {
+  const btn = row.btn = document.createElement('button');
+  row.time = document.createElement('span');
+  row.time.className = 'time';
+  row.badge = document.createElement('span');
+  row.badge.className = 'badge';
+  const text = document.createElement('span');
+  text.className = 'copy';
+  text.textContent = row.cue.text;
+  btn.append(row.time,row.badge,text);
+  btn.onclick = () => select(row);
+  return btn;
+}
+function changed() {
+  stop();
+  if (!edited) {
+    edited = true;
+    update();
+    msg('feedback','切换原句或直接下载时，更改会保留为待核剪点。');
+  }
+}
+$('editor').oninput = e => {
+  changed();
+  if (axes.includes(e.target.id)) draw(focusValues());
+};
+function reveal(row) {
+  const list = $('lines');
+  const top = row.btn.getBoundingClientRect().top-list.getBoundingClientRect().top;
+  const bottom = top+row.btn.offsetHeight;
+  if (top<0 || bottom>list.clientHeight) list.scrollTop += top-(list.clientHeight-row.btn.offsetHeight)/2;
+}
+function select(row,discard=false) {
+  if (edited && !discard && !commit('review')) return;
+  stop();
+  if (selected?.temporary && !selected.cut && selected!==row) {
+    rows.splice(rows.indexOf(selected),1);
+    selected.btn.remove();
+  }
+  selected = row;
+  edited = false;
+  const {cue,cut} = row;
+  const at = cut?.at_ms ?? row.at ?? cue.start_ms;
+  const start = cut?.in_ms ?? row.start ?? ms(demo);
+  const remaining = Math.min(cue.end_ms-at,data.demo_duration_ms-start,row.room ?? Infinity);
+  const duration = cut?.duration_ms ?? Math.max(remaining,0);
+  $('quote').textContent = cue.text;
+  $('reason').textContent = clock(cue.start_ms)+' – '+clock(cue.end_ms)+'  ·  '+
+    (cut?.reason || '选择演示入点，给动作结果留出时间。');
+  $('at').value = secs(at);
+  $('start').value = secs(start);
+  $('duration').value = secs(duration);
+  $('phrase').value = cut?.phrase || cue.text;
+  $('intent').value = cut?.intent || '';
+  $('handoff').value = cut?.handoff || '';
+  $('more').open = !!cut?.handoff;
+  setLayout(cut?.layout || 'full');
+  setBox(cut?.focus);
+  seek(source,at);
+  seek(demo,start);
+  update();
+  reveal(row);
+  msg('feedback','');
+  msg('notice',cut ? '联动试播，核对关键词与动作是否同步。':'拖动演示进度条，选好位置后点「取演示位置」。');
+}
+function commit(state) {
+  const cut = read();
+  const error = check(cut,state==='confirmed');
+  if (error) { say(error,true); return false; }
+  if (!selected.cut) cut.reason = '手动添加';
+  else if (edited && (selected.cut.status==='matched' || !cut.reason)) cut.reason = '手动调整';
+  selected.cut = {...cut,status:state};
+  for (const key of ['temporary','at','start','room']) delete selected[key];
+  edited = false;
+  dirty = true;
+  update();
+  $('reason').textContent = clock(selected.cue.start_ms)+' – '+clock(selected.cue.end_ms)+'  ·  '+(cut.reason || '');
+  const group = badHandoff(allCuts());
+  if (group) say('连续片段「'+group+'」还需核对两片的衔接、布局和放大框。',true);
+  else say((state==='confirmed'?'本段已确认。':'本段已保留待核。')+'完成后请点「保存剪点」。');
+  return true;
+}
+function mark(voice,screen) {
+  stop();
+  if (voice) $('at').value = secs(ms(source));
+  if (screen) $('start').value = secs(ms(demo));
+  const room = Math.min(selected.cue.end_ms-num('at'),data.demo_duration_ms-num('start'));
+  if (room>0 && (num('duration')>room || !num('duration'))) $('duration').value = secs(room);
+  changed();
+  const error = bounds(read());
+  say(error || '入点已记下。可继续播放演示，在动作结束后标记段尾。',!!error);
+}
+$('mark').onclick = () => mark(true,true);
+$('toAt').onclick = () => mark(true,false);
+$('toStart').onclick = () => mark(false,true);
+$('end').onclick = () => {
+  stop();
+  const duration = ms(demo)-num('start');
+  if (!(duration>0)) return say('请把演示播放到入点以后，再设置结束位置。',true);
+  $('duration').value = secs(duration);
+  changed();
+  const error = bounds(read());
+  say(error || '已记下段尾，联动试播检查结果是否看得清。',!!error);
+};
+$('approve').onclick = () => commit('confirmed');
+$('keep').onclick = () => commit('review');
+$('reset').onclick = () => {
+  if (!confirm('放弃当前尚未保留的更改？')) return;
+  select(selected,true);
+};
+$('next').onclick = () => {
+  const i = rows.indexOf(selected);
+  const ordered = rows.slice(i+1).concat(rows.slice(0,i+1));
+  const next = ordered.find(r => r.cut?.status==='review') || ordered.find(r => r.cut?.status==='matched');
+  if (next) select(next);
+};
+$('add').onclick = () => {
+  if (edited && !commit('review')) return;
+  const {cue,cut} = selected;
+  const sequence = rows.filter(r => r.cue===cue && r.cut).map(r => r.cut).sort((a,b)=>a.at_ms-b.at_ms);
+  let at = cue.start_ms;
+  for (const c of sequence) {
+    if (c.at_ms-at>=600) break;
+    at = c.at_ms+c.duration_ms;
+  }
+  const next = sequence.find(c => c.at_ms>=at);
+  const room = (next?.at_ms ?? cue.end_ms)-at;
+  if (room<600) return say('本句没有剩余的 0.6 秒。可以先缩短已选片段。',true);
+  const start = cut.in_ms+cut.duration_ms<data.demo_duration_ms ? cut.in_ms+cut.duration_ms : 0;
+  const row = {cue,at,start,room,temporary:true};
+  const i = next ? rows.findIndex(r => r.cut===next) : rows.findIndex(r => r.cut===sequence.at(-1))+1;
+  rows.splice(i,0,row);
+  $('lines').insertBefore(makeButton(row),rows[i+1]?.btn || null);
+  select(row);
+};
+$('remove').onclick = () => {
+  if (!confirm('删除本段剪点？原句和视频会保留。')) return;
+  const other = rows.find(r => r!==selected && r.cue===selected.cue);
+  dirty = true;
+  if (other) {
+    rows.splice(rows.indexOf(selected),1);
+    selected.btn.remove();
+    select(other,true);
+  } else {
+    selected.cut = null;
+    select(selected,true);
+  }
+  say('剪点已删除，保存后交回 AI 更新工程。');
+};
+$('download').onclick = () => {
+  if (edited && !commit('review')) return;
+  const cuts = allCuts();
+  const group = badHandoff(cuts);
+  const draft = !!group || cuts.some(c=>c.status==='review');
+  const payload = JSON.stringify({revision:data.revision,cuts},null,2);
+  const url = URL.createObjectURL(new Blob([payload],{type:'application/json;charset=utf-8'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = '剪点.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url),30000);
+  dirty = false;
+  update();
+  if (group) say('已导出草稿，需修好连续片段「'+group+'」的衔接才能导入。',true);
+  else if (!cuts.length) say('已导出空剪点表，原视频保持不变。');
+  else if (draft) say('已导出草稿。请把「剪点.json」交回 AI 继续复核。');
+  else if (cuts.some(c=>c.status==='matched')) say('含字幕匹配片段。交回 AI 试剪后，需核对动作与原话。');
+  else say('请把「剪点.json」交回 AI，按确认的剪点渲染。');
+};
+window.addEventListener('beforeunload',e => {
+  if (dirty || edited) { e.preventDefault(); e.returnValue = true; }
+});
+if (data.output) {
+  $('watch').hidden = false;
+  $('output').src = data.output;
+  $('watch').onclick = () => { stop(); $('viewer').showModal(); };
+  $('close').onclick = () => $('viewer').close();
+  $('viewer').onclose = () => $('output').pause();
+}
+deck(source,data.source,'Voice','voice',data.voice,data.duration_ms);
+deck(demo,data.demo,'Demo','demo',data.demo_cues||[],data.demo_duration_ms);
+if (rows.length) {
+  for (const row of rows) $('lines').append(makeButton(row));
+  select(rows.find(r => r.cut?.status==='review') || rows.find(r => r.cut?.status==='matched') || rows[0]);
+} else {
+  for (const id of ['workspace','download','preview','mark']) $(id).hidden = true;
+  $('progress').textContent = '等待口播时间码';
+  msg('notice','目前可分别播放两段视频。先为口播原片补一份对好时间的 SRT 字幕。');
+  $('tips').textContent = '将口播字幕交给 AI，更新同一双片工程再打开工作台。演示字幕可选。';
+}
+</script>
+</body>
+</html>

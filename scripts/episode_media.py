@@ -192,6 +192,23 @@ def observe(folder, board, unit, ident, notes):
     return {'source':ident,'viewing':ed.current_reference(folder,board,ident,unit),'observation':record}
 
 
+def trial_size(folder, board):
+    """Reuse the project frame, otherwise keep a presenter video's displayed aspect."""
+    for unit in board.get('units', []):
+        if (unit.get('trial') or {}).get('size'):
+            return unit['trial']['size']
+    if board.get('source_media'):
+        stream = next((s for s in edits.probe(ed.local(folder,board['source_media']))['streams']
+                       if s['codec_type']=='video' and not s.get('disposition',{}).get('attached_pic')), None)
+        if stream and stream.get('width') and stream.get('height'):
+            w,h = stream['width'],stream['height']
+            angle = next((s['rotation'] for s in stream.get('side_data_list',[]) if 'rotation' in s),0)
+            if int(angle) % 180:
+                w,h = h,w
+            return [max(32,round(v*480/max(w,h))*2) for v in (w,h)]
+    return [960,540]
+
+
 def make_trial(folder, board, u, spec, *, external_revision=False):
     c=u.get('choice')
     if not c:
@@ -217,7 +234,7 @@ def make_trial(folder, board, u, spec, *, external_revision=False):
         raise ValueError('修改试剪需提供该镜当前 revision。')
     a,b=ed.interval(spec['seconds'])
     fps=spec.get('fps',24)
-    size=spec.get('size',[960,540])
+    size=spec['size'] if 'size' in spec else trial_size(folder, board)
     if type(fps)!=int or not 1<=fps<=60 or len(size)!=2 or any(type(v)!=int or v<32 or v>4096 or v%2 for v in size):
         raise ValueError('请选择有效的整数帧率和偶数画幅。')
     audio=ed.local(folder,spec.get('audio') or board.get('source_media') or '')

@@ -1,48 +1,44 @@
 # 安装、升级与发布校验
 
-新电脑或新对话可以直接给 Codex 仓库首页和本期任务。Agent 按[仓库接入步骤](../AI-START.md)获取工作树、在当前对话使用，并可把同一个 Skill 登记给后续对话。
+## 选一个入口
 
-安装包只创建 `ui-motion-fusion` 一个入口。使用现有 Python 3.10+；安装器不下载 Python、浏览器、Node 或模型，不创建独立 runtime，不修改其他 Skill。渲染工具和服务凭证按实际制作任务另行配置。
+把[仓库地址和任务](../AI-START.md)交给 Agent 即可在当前对话接入。希望下次能直接选择技能时，下载并解压最新 Release，到含 `install.py` 的目录安装。使用已有 Python 3.10+，保留原安装目录，避免直接覆盖。
 
-公开包自带逐片职责、连续动作、可执行工程与认可的图集。正常剪片从[主入口](../SKILL.md)取得镜头，按需查看对应材料。完整图集可从 `assets/reference-atlas/index.html` 打开。
+**Windows** 双击 `Install-Windows.cmd`，按 `1` 装 Codex，`2` 装 WorkBuddy，`3` 两端共用，`Q` 取消。选择 Codex 时同时登记可选的 `/ui` 搜索入口。
 
-新版 GitHub 包已包含所有投稿参考的编辑程序。直接调用 `$ui-motion-fusion` 即可让 Agent 完成逐片分工、素材绑定及全片制作。私人历史档案仅用于另行取回原片或原声，日常制作的参考剪法、字体、样式、证据和播放器都在公开包内。生成工程的 HTML 可在本地浏览器直接打开。命令行制作复用 Python、FFmpeg/FFprobe，输出 MP4 时复用 Playwright 和 Chromium/Edge。
+**命令行** 只运行所需的一条。macOS 或 Linux 可把 `python` 换成 `python3`。Windows 脚本接受相同参数，带参数运行时跳过菜单。
 
-## 首次安装
+| 需要的入口 | 安装或更新命令 |
+| --- | --- |
+| Codex 和斜杠搜索 | `python -B -X utf8 install.py --host codex --slash --update --brief` |
+| WorkBuddy | `python -B -X utf8 install.py --host workbuddy --update --brief` |
+| 两端共用 | `python -B -X utf8 install.py --host both --slash --update --brief` |
 
-在一台尚未安装本 Skill 的电脑上，GitHub Release 的 `ui-motion-fusion-版本.zip` 内已经是正确的 `ui-motion-fusion/` 目录。直接解压到 Codex 的 `skills` 目录并新开对话即可调用 `$ui-motion-fusion`。Windows 默认位置为 `%USERPROFILE%\.codex\skills`；自定义 `CODEX_HOME` 时使用其 `skills` 子目录。下面的安装器同样支持 GitHub 源码 ZIP。已有安装用更新方式保留自己的项目文件。
+## 装好后怎么调用
 
-获取仓库主分支或最新 Release 的完整源码包，解压后进入含 `SKILL.md`、`VERSION` 和 `install.py` 的包根目录，运行：
+新开对话，在 Codex 输入 `$ui-motion-fusion`。支持本地提示词的版本还可输入 `/ui`，选中 `prompts:ui-motion-fusion`。如果菜单没有刷新，重新打开客户端，或先用 `$ui-motion-fusion`。在 WorkBuddy 的技能列表选 `ui-motion-fusion`，附上本期材料。两端都可使用下面这句。
 
-```powershell
-python -B -X utf8 install.py
-```
+> 用 ui-motion-fusion 处理附件里的口播和素材。先让我看第一段，逐句对齐动作和原声，没说到的内容别提前出现。
 
-默认目标是 `$CODEX_HOME/skills/ui-motion-fusion`；未配置 `CODEX_HOME` 时使用用户主目录下的 `.codex/skills/ui-motion-fusion`。可以显式指定其他工具的 Skill 目录，目标最后一级仍须为 `ui-motion-fusion`：
+只要配图就说明「只出图，不剪片」。续剪时给已有工程目录。当前窗口看不到新技能时，让 Agent 直接读取安装结果 `target` 下的 [SKILL.md](../SKILL.md)。
 
-```powershell
-python -B -X utf8 install.py --target "D:/my-agent/skills/ui-motion-fusion"
-```
+安装结果中的 `entries` 列出每个入口的路径和文件状态。出现 `preserved-custom` 表示保留了原来的自定义提示词，其行为仍由原文件决定。文件登记成功后还需在客户端实际选择一次才能确认菜单可用。
 
-从下载目录运行安装器；不要先把文件覆盖到已有安装目录。目标已存在时，普通安装会退出并保留原文件。
+## 目录、依赖和迁移
 
-完整包中的 `references/resources.pack.json` 会被安装器自动识别，逐项核对哈希，再安装 `references/private-media/` 内的内容。安装结果分别报告生产能力与 `reference_readiness`；生产必需文件缺失会失败，私人历史原片缺失作为研究范围提示，不阻塞公开能力制作。以后从 GitHub 更新代码会保留这套私人参考。
+- 默认分别使用 `~/.codex/skills/ui-motion-fusion` 和 `~/.workbuddy/skills/ui-motion-fusion`。如有自定义目录，先设好 `CODEX_HOME`、`WORKBUDDY_HOME`，均指向 `skills` 的上一级。`--slash` 在 Codex 主目录的 `prompts/ui-motion-fusion.md` 写入提示词，已有同名文件原样保留。
+- 从单端改为两端或更新共用安装时，选「两端共用」。安装器只装一份完整主包，默认放在 Codex。已有一份带清单的安装时优先复用。另一个客户端仅写入指向主包绝对路径的 `SKILL.md`，需能访问该路径。换机时在新机重新运行安装器，避免直接复制旧入口。两端已有完整包或轻入口冲突时，先核对并备份原目录到 `skills` 外，再按需合并。
+- 无参数运行只安装 Codex，不注册提示词。省略 `--update` 会在目标已存在时停止。隔离安装用 `python -B -X utf8 install.py --target "D:/my-agent/skills/ui-motion-fusion"`，最后一级必须为 `ui-motion-fusion`，此模式不可与 `--host`、`--slash` 混用。
+- 安装器不下载依赖。`missing_render_tools` 列出在 PATH 找不到的 Node.js、FFmpeg 或 FFprobe。制作 MP4 前还需检查 Playwright 和 Chromium 或 Edge。安装回执未测试浏览器启动、渲染或成片效果。
+- 若私用包内有 `references/resources.pack.json`，安装器会校验并导入 `references/private-media/`。公开包可独立用于日常制作。省略 `--brief` 时可在 `reference_readiness` 查看历史原片的可用范围，后续公开版更新会保留已导入的原片。
 
 ## 更新已有安装
 
-在新版本的解压目录运行：
-
-```powershell
-python -B -X utf8 install.py --update
-```
+在新版本的解压目录重新运行上表中对应的命令。清单相同且已安装文件校验通过时，`current` 表示复用了原包。
 
 安装器先核对发布清单中的每个文件哈希，再对照旧版受管清单。原有自加文件、本机凭证和未同名的本机覆盖文件保留；旧版已移除但被用户修改过的文件也保留并列在结果中。只有未修改的旧受管文件会随升级退役。
 
-遇到被修改的受管文件，或新版文件与自加文件同名，整个更新在写入前停止，列出冲突路径。将个性设置迁移到独立的本机覆盖文件后重试；如果确实决定采用新版文件，可以显式运行：
-
-```powershell
-python -B -X utf8 install.py --update --replace-modified
-```
+遇到被修改的受管文件，或新版文件与自加文件同名，整个更新在写入前停止，列出冲突路径。将个性设置迁移到独立的本机覆盖文件后重试。如果确实决定采用新版文件，在原更新命令末尾显式追加 `--replace-modified`。
 
 这个参数明确授权替换列出的冲突。原内容会先完整复制到备份，结果会列出 `replaced_local_modifications`，不会无声覆盖。没有旧版发布清单的历史安装也按这一规则处理，不能自动推断哪些内容是你修改的。
 

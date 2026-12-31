@@ -223,7 +223,7 @@ def probe(path):
     if not tool:
         raise ValueError('FFprobe is needed to check a moving input and its usable duration.')
     proc=subprocess.run([tool,'-v','error','-show_entries',
-        'stream=index,codec_type,duration,nb_frames:format=duration','-of','json',str(path)],
+        'stream=index,codec_type,duration,nb_frames,width,height:stream_side_data=rotation:stream_disposition=attached_pic:format=duration','-of','json',str(path)],
         capture_output=True,text=True,encoding='utf-8')
     if proc.returncode:
         raise ValueError('Cannot decode media: '+path.name)

@@ -1221,7 +1221,9 @@ def main(argv=None):
     import caption_edit
     import episode_commands
     import episode_edit
+    import paired_edit
     episode_commands.parsers(sub)
+    paired_edit.arguments(sub.add_parser('pair', help='按口播原声剪入实录、渲染好的 UI 动作或黑曜双片时间线。'))
     caption_edit.arguments(sub.add_parser('captions', help='Locate, edit or export the saved dialogue track.'))
     view = sub.add_parser('overview', help='Show the episode duties for all submitted references.')
     view.add_argument('--project', required=True, type=Path)
@@ -1247,6 +1249,8 @@ def main(argv=None):
             output = recipes(args.id)
         elif args.command == 'prepare':
             import edit_session
+            if (args.project / paired_edit.STATE).exists():
+                raise ValueError('这是双片工程，用 pair 或 resume 继续。')
             production = args.mode == 'production' and not args.full
             context_file = args.project / edit_session.CONTEXT
             board_file = args.project / episode_edit.STATE
@@ -1270,6 +1274,11 @@ def main(argv=None):
                         output=reproduction
             elif production:
                 output = edit_session.resume(args.project)
+        elif args.command == 'pair':
+            output = paired_edit.command(args)
+        elif args.command in ('resume', 'overview') and (args.project/paired_edit.STATE).is_file():
+            folder = args.project.resolve()
+            output = paired_edit.summary(folder, paired_edit.read_state(folder), getattr(args, 'at', None))
         elif args.command == 'captions':
             output = caption_edit.command(args)
         elif args.command == 'overview':
@@ -1314,6 +1323,11 @@ def main(argv=None):
         print(json.dumps(output, ensure_ascii=False, separators=(',', ':')))
     else:
         print(json.dumps(output, ensure_ascii=False, indent=2))
+    if args.command == 'pair':
+        if args.check and not output['ready']:
+            return 1
+        if not args.check and args.out and output['status'] != 'rendered':
+            return 2
     return 1 if args.command == 'check' and not output['check_passed'] else 0
 
 

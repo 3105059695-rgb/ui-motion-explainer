@@ -4,6 +4,7 @@ import importlib.util
 import base64
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -30,7 +31,8 @@ def write(root, relative, data='fixture'):
 
 def fixture(root):
     root.mkdir(parents=True)
-    for relative in ['install.py', 'scripts/release_manifest.py', 'scripts/package.py',
+    for relative in ['install.py', 'Install-Windows.cmd', 'scripts/host_entries.py',
+                     'scripts/release_manifest.py', 'scripts/package.py',
                      'scripts/verify_package.py', 'scripts/scene_builder.py', 'scripts/scene_plan.py',
                      'scripts/style_registry.py', 'scripts/fredtalk_library.py', 'scripts/requirements.py',
                      'scripts/reference_bundle.py', 'scripts/reference_readiness.py',
@@ -104,12 +106,126 @@ class InstallReleaseTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.base = Path(self.temp.name)
+        self.base = Path(self.temp.name).resolve()
         self.source = fixture(self.base / 'download' / 'ui-motion-fusion')
         self.target = self.base / 'profile' / 'skills' / 'ui-motion-fusion'
 
     def install(self, **kwargs):
         return installer.install(self.source, self.target, **kwargs)
+
+    def cli(self, *args, status=0, cmd=False, env=None):
+        isolated = dict(os.environ, CODEX_HOME=str(self.base / '中文 Codex'),
+                        WORKBUDDY_HOME=str(self.base / '中文 WorkBuddy'))
+        isolated.update(env or {})
+        command = ([str(self.source / 'Install-Windows.cmd')] if cmd else
+                   [sys.executable, '-B', '-X', 'utf8', str(self.source / 'install.py')])
+        result = subprocess.run([*command, '--brief', *args], env=isolated, cwd=self.base,
+                                capture_output=True, text=True, encoding='utf-8', timeout=45)
+        self.assertEqual(status, result.returncode, result.stderr + result.stdout)
+        return result.stderr if status else json.loads(result.stdout)
+
+    def test_codex_default_and_isolated_target_never_register_other_entries(self):
+        other = self.base / '中文 WorkBuddy'
+        codex = self.base / '中文 Codex'
+        receipt = self.cli('--target', self.target)
+        self.assertEqual(['custom'], list(receipt['entries']))
+        self.assertFalse(codex.exists() or other.exists())
+        self.cli('--target', self.target, '--slash', status=2)
+        self.cli('--host', 'both', '--target', self.target, status=2)
+        self.cli('--host', 'workbuddy', '--slash', status=2)
+        self.assertFalse(codex.exists() or other.exists())
+        receipt = self.cli()
+        self.assertEqual(['codex'], list(receipt['entries']))
+        self.assertFalse((codex / 'prompts').exists() or other.exists())
+
+    def test_both_hosts_share_one_verified_package_and_prompt(self):
+        args = ['--host', 'both', '--slash', '--update']
+        result = self.cli(*args)
+        entries = result['entries']
+        primary = Path(result['target'])
+        self.assertEqual('package', entries['codex']['kind'])
+        self.assertEqual('forward', entries['workbuddy']['kind'])
+        self.assertTrue(verify_release(primary, exact=False)['ok'])
+        forward = Path(entries['workbuddy']['path'])
+        self.assertEqual(['SKILL.md'], [path.name for path in forward.parent.iterdir()])
+        self.assertIn(primary.as_posix() + '/SKILL.md', forward.read_text(encoding='utf-8'))
+        self.assertIn('name: ui-motion-fusion', forward.read_text(encoding='utf-8'))
+        prompt = self.base / '中文 Codex/prompts/ui-motion-fusion.md'
+        self.assertEqual(prompt, Path(entries['slash']['path']))
+        self.assertIn('$ARGUMENTS', prompt.read_text(encoding='utf-8'))
+        repeat = self.cli(*args)
+        self.assertEqual({'current'}, {value['status'] for value in repeat['entries'].values()})
+        self.assertIsNone(repeat['backup'])
+        self.assertIn('--host both', self.cli('--host', 'workbuddy', '--update', '--replace-modified', status=1))
+        self.assertEqual(['SKILL.md'], [path.name for path in forward.parent.iterdir()])
+        prompt.write_bytes(b'custom content')
+        result = self.cli(*args)
+        self.assertEqual('preserved-custom', result['entries']['slash']['status'])
+        self.assertEqual(b'custom content', prompt.read_bytes())
+
+    def test_workbuddy_first_then_join_and_upgrade(self):
+        initial = self.cli('--host', 'workbuddy')
+        self.assertFalse((self.base / '中文 Codex').exists())
+        self.assertEqual(['workbuddy'], list(initial['entries']))
+        write(self.source, 'SKILL.md', 'new revision')
+        build_manifest(self.source, '2')
+        both = self.cli('--host', 'both', '--update')
+        self.assertEqual(initial['target'], both['target'])
+        self.assertEqual('forward', both['entries']['codex']['kind'])
+        self.assertEqual('updated', both['action'])
+        self.assertEqual('new revision', (Path(initial['target']) / 'SKILL.md').read_text())
+        self.assertFalse((self.base / '中文 Codex/prompts').exists())
+
+    def test_preserves_custom_secondary_and_rejects_ambiguous_existing_packages(self):
+        write(self.base, '中文 WorkBuddy/skills/ui-motion-fusion/SKILL.md', 'custom')
+        self.assertIn('Existing entry preserved', self.cli('--host', 'both', '--slash', '--update', status=1))
+        self.assertFalse((self.base / '中文 Codex').exists())
+        self.assertEqual('custom', (self.base / '中文 WorkBuddy/skills/ui-motion-fusion/SKILL.md').read_text())
+        other = {'WORKBUDDY_HOME': str(self.base / 'other')}
+        self.cli('--host', 'workbuddy', env=other)
+        self.cli('--host', 'codex')
+        self.assertIn('Both hosts', self.cli('--host', 'both', '--update', env=other, status=1))
+
+    def test_shared_homes_use_the_same_physical_entry(self):
+        receipt = self.cli('--host', 'both', '--slash', env={'WORKBUDDY_HOME': str(self.base / '中文 Codex')})
+        self.assertEqual(receipt['entries']['codex'], receipt['entries']['workbuddy'])
+        self.assertEqual('package', receipt['entries']['codex']['kind'])
+
+    def test_prompt_parent_link_aborts_before_install(self):
+        codex = self.base / 'codex'
+        root = codex / 'skills/ui-motion-fusion'
+        (codex / 'prompts').mkdir(parents=True)
+        with patch('release_manifest.is_link', side_effect=lambda path: path == codex / 'prompts'):
+            with self.assertRaisesRegex(ValueError, 'Links/reparse'):
+                installer.host_entries.plan({'codex': root}, slash=True)
+        self.assertFalse(root.exists())
+
+    def test_missing_render_tools_are_reported_and_no_home_writes_on_failure(self):
+        result = self.cli('--host', 'workbuddy', env={'PATH': ''})
+        self.assertEqual(['node', 'ffmpeg', 'ffprobe'], result['missing_render_tools'])
+        write(self.source, 'SKILL.md', 'tampered')
+        self.assertIn('hash mismatch', self.cli('--host', 'both', '--slash', '--update', status=1))
+        self.assertFalse((self.base / '中文 Codex').exists())
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows launcher')
+    def test_windows_cli_passes_arguments_and_exit_status_without_a_menu(self):
+        result = self.cli('--host', 'workbuddy', cmd=True)
+        self.assertEqual(['workbuddy'], list(result['entries']))
+        self.assertIn('Use --update', self.cli('--host', 'workbuddy', cmd=True, status=1))
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows launcher')
+    def test_windows_menu_can_cancel_and_register_both(self):
+        env = dict(os.environ, CODEX_HOME=str(self.base / 'Codex'), WORKBUDDY_HOME=str(self.base / 'WorkBuddy'))
+        def menu(choice):
+            process = subprocess.run([str(self.source / 'Install-Windows.cmd')], cwd=self.base, env=env,
+                                     input=choice + b'\r\n', capture_output=True, timeout=45)
+            self.assertEqual(0, process.returncode, process.stdout + process.stderr)
+        menu(b'Q')
+        self.assertFalse((self.base / 'Codex').exists() or (self.base / 'WorkBuddy').exists())
+        menu(b'3')
+        self.assertTrue((self.base / 'Codex/prompts/ui-motion-fusion.md').is_file())
+        self.assertTrue((self.base / 'Codex/skills/ui-motion-fusion' / MANIFEST).is_file())
+        self.assertTrue((self.base / 'WorkBuddy/skills/ui-motion-fusion/SKILL.md').is_file())
 
     def private_pack(self):
         payload = b'private reference installation fixture'

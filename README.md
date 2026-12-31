@@ -1,8 +1,12 @@
 # 我的 UI 动效剪辑 · ui-motion-fusion
 
-**新电脑或新对话直接把这个仓库地址交给 Codex 即可。** 仓库根目录就是 Skill，名称为 `$ui-motion-fusion`。当前版本见 [VERSION](VERSION)。
+**把下面这段话和本期素材一起发给 Codex 或 WorkBuddy。** 仓库根目录就是 Skill，名称为 `$ui-motion-fusion`。当前版本见 [VERSION](VERSION)。
 
-> 用 https://github.com/3105059695-rgb/ui-motion-explainer 里的 Skill 剪这段口播，沿用库里的审美和 UI。
+> 用 https://github.com/3105059695-rgb/ui-motion-explainer 里的 ui-motion-fusion 剪附件。保留口播原声，把每一步录屏剪到说这一步的位置，放大关键变化，结果留够时间看清。需要解释的地方用库里的 UI 动效。给我视频和可继续修改的工程。
+
+**长期使用**　[下载最新发行包](https://github.com/3105059695-rgb/ui-motion-explainer/releases/latest)，解压后双击 `Install-Windows.cmd`。选 1 装 Codex、2 装 WorkBuddy、3 两端共用。新对话用 `$ui-motion-fusion`。支持本地提示词的 Codex 还可以输入 `/ui` 搜索 `prompts:ui-motion-fusion`。[系统要求和手动安装](docs/install.md)
+
+**口播和录屏可以直接一起剪。** 两条片子分别计时，工作台能逐句试听、框选和改剪点。手机画面可以同时看操作位置和放大后的读数。只有一段口播时继续用原来的素材、组件和编号动作库。已有 Onyx 16.6 双片工程也可以[导入时间线](references/paired-edit.md)，无需另装黑曜。
 
 **收到这句话的 Agent** 获取仓库，在本对话读取根目录的 [SKILL.md](SKILL.md) 和[当前审美](references/aesthetic-preferences.md)，依照[仓库接入步骤](AI-START.md)直接使用。用户只用发仓库地址和本期内容。以后也要通过名称调用时，用仓库自带的安装器登记同一个 Skill。
 

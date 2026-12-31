@@ -12,7 +12,7 @@ from urllib.parse import unquote
 
 MANIFEST = 'release-manifest.json'
 STATE = '.install-state.json'
-VERSION = '2026.12.02.1'
+VERSION = '2026.12.31.1'
 EXCLUDED_DIRS = {'.git', 'node_modules', '__pycache__', '.cache', 'cache', 'caches',
                  '.venv', 'venv', '.pytest_cache', '.mypy_cache', '.ruff_cache',
                  'runtime', 'runtimes', 'browser-cache'}
@@ -154,6 +154,10 @@ RUNTIME_FILES = ['assets/style-film/current-style-full.mp4','assets/style-film/m
     'scripts/library_runner.py','scripts/library_html_runner.py','scripts/rebuilt_library.py',
     'scripts/semantic_effects.py','scripts/method_programs.py','scripts/style_film.py',
     'scripts/director.py', 'scripts/edit_session.py', 'scripts/reference_edits.py',
+    'scripts/host_entries.py', 'scripts/paired_edit.py', 'scripts/pair_render.py',
+    'scripts/pair_alignment.py', 'scripts/pair_captions.py', 'scripts/caption_edit.py',
+    'assets/reference-edits/pair-review.html', 'references/paired-edit.md',
+    'assets/approved-ui/style.json', 'assets/modules/director/assets/studio/fonts/NotoSansSC.ttf',
     'scripts/video_routing.py', 'references/aesthetic-details.md', 'scripts/episode_visual.py',
     'assets/approved-ui/live.html', 'assets/motion-prompt/narration-clock.js',
     *['assets/motion-prompt/packs/portraits/'+name for name in ('ui-components.js','ui-definitions.js','theme.js','media.js')]]

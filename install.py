@@ -1,4 +1,4 @@
-"""Install or explicitly update the single ui-motion-fusion entry using the release manifest."""
+"""Install one ui-motion-fusion package for Codex, WorkBuddy, or both."""
 from __future__ import annotations
 
 import argparse
@@ -11,8 +11,12 @@ import sys
 import tempfile
 import uuid
 
+if sys.version_info < (3, 10):
+    raise SystemExit('Python 3.10 or newer is required to install ui-motion-fusion.')
+
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'scripts'))
+import host_entries
 from release_manifest import (MANIFEST, STATE, checked_path, is_link, read_manifest,
                               sha256, verify_release)
 from reference_bundle import load_pack, install_pack
@@ -69,6 +73,19 @@ def install(source: Path, target: Path, *, update: bool = False,
         raise ValueError('Target exists. Use --update; no existing files have been changed.')
     if replace_modified and not update:
         raise ValueError('--replace-modified is only valid with --update')
+    # Registering a second host or adding /ui to an up-to-date install should not
+    # duplicate the media library in a staging tree. Verify the actual files first.
+    if (exists and not private_pack['present'] and checked_path(target, STATE).is_file()
+            and checked_path(target, MANIFEST).is_file()
+            and sha256(target / MANIFEST) == sha256(source / MANIFEST)):
+        try:
+            verify_release(target, exact=False)
+        except (OSError, ValueError):
+            pass  # Normal update planning handles missing, changed or conflicting files.
+        else:
+            return {**release, 'action': 'current', 'target': str(target), 'backup': None,
+                    'production_readiness': production_status(target),
+                    'reference_readiness': reference_status(target)}
     target.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix='.ui-motion-fusion-incoming-', dir=target.parent))
     try:
@@ -207,23 +224,51 @@ def install(source: Path, target: Path, *, update: bool = False,
                 raise RuntimeError('Unexpected staging path; refusing cleanup')
             shutil.rmtree(staging)
 
+
+def install_for_hosts(args):
+    if args.target is not None:
+        roots = {'custom': check_target(args.target, ROOT)}
+    else:
+        names = ('codex', 'workbuddy') if args.host == 'both' else (args.host or 'codex',)
+        roots = {name: check_target(host_entries.destination(name), ROOT) for name in names}
+    package, entries = host_entries.plan(roots, args.slash)
+    if args.backup_root and any(args.backup_root.resolve().is_relative_to(path.parent) for path in roots.values()):
+        raise ValueError('Backup location must be outside all selected skills menu directories.')
+    result = install(ROOT, package, update=args.update, replace_modified=args.replace_modified,
+                     backup_root=args.backup_root)
+    result['entries'] = {name: {'kind': 'package', 'status': result['action'], 'path': str(path / 'SKILL.md')}
+                         for name, path in roots.items() if path == package}
+    for entry in entries:
+        try:
+            result['entries'][entry.host] = entry.register()
+        except (OSError, ValueError) as error:
+            raise RuntimeError(f'Package {result["action"]} at {package}. Failed to register {entry.host}: '
+                               f'{error}. Correct the issue and retry with --update.') from error
+    result['missing_render_tools'] = [tool for tool in ('node', 'ffmpeg', 'ffprobe') if not shutil.which(tool)]
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    codex = os.environ.get('CODEX_HOME')
-    default = (Path(codex) if codex else Path.home() / '.codex') / 'skills/ui-motion-fusion'
-    parser.add_argument('--target', type=Path, default=default)
+    location = parser.add_mutually_exclusive_group()
+    location.add_argument('--host', choices=('codex', 'workbuddy', 'both'), help='Default: codex')
+    location.add_argument('--target', type=Path, help='Custom ui-motion-fusion directory. No other host writes.')
+    parser.add_argument('--slash', action='store_true', help='Register the optional Codex /ui prompt if absent')
     parser.add_argument('--update', action='store_true', help='Explicitly update an existing installation')
     parser.add_argument('--replace-modified', action='store_true',
                         help='Explicitly back up and replace listed local changes/collisions')
     parser.add_argument('--brief', action='store_true', help='Print a short installation receipt.')
     parser.add_argument('--backup-root', type=Path, help='Backup folder outside the skills menu; optional')
     args = parser.parse_args()
+    if args.slash and (args.target is not None or args.host == 'workbuddy'):
+        parser.error('--slash requires Codex. Use --host codex or --host both without --target.')
     try:
-        result = install(ROOT, args.target, update=args.update,
-                         replace_modified=args.replace_modified, backup_root=args.backup_root)
+        result = install_for_hosts(args)
         readiness = result['production_readiness']
         if args.brief:
-            result = {key: result[key] for key in ('action','target','version','managed_files','backup') if key in result}
+            summary = ('action', 'target', 'version', 'managed_files', 'backup', 'entries',
+                       'missing_render_tools', 'replaced_local_modifications', 'preserved_modified_obsolete_files')
+            result = {key: result[key] for key in summary if key in result}
             result['production_readiness'] = {'ready': readiness['ready']}
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if readiness['required'] and not readiness['ready']:
