@@ -16,9 +16,16 @@ echo UI Motion Fusion - install or update
 echo   1  Codex + /ui
 echo   2  WorkBuddy
 echo   3  Both + /ui  ^(one shared package^)
+echo.
+echo Optional solo tools only - no changes to host registration
+echo   4  Offline check: real word timestamps ^(--words JSON^)
+echo   5  Offline check: TXT or sentence SRT with local speech recognition
+echo   6  Prepare missing tools for real word timestamps ^(asks first^)
+echo   7  Prepare missing tools for TXT or sentence SRT ^(asks first^)
 echo   Q  Cancel
-choice /C 123Q /N /M "Select [1, 2, 3, Q]: "
-if errorlevel 4 exit /b 0
+choice /C 1234567Q /N /M "Select [1-7, Q]: "
+if errorlevel 8 exit /b 0
+if errorlevel 4 goto tools
 if errorlevel 3 goto both
 if errorlevel 2 goto workbuddy
 if not errorlevel 1 exit /b 1
@@ -33,6 +40,18 @@ set "options=--host workbuddy"
 %runtime% -B -X utf8 "%~dp0install.py" %options% --update --brief
 set "result=%errorlevel%"
 if "%result%"=="0" echo Open a new session and select ui-motion-fusion. See docs\install.md for details.
+if "%result%"=="0" echo To check video tools, reopen this menu and select 4 or 5.
+pause
+exit /b %result%
+
+:tools
+set "selection=%errorlevel%"
+if "%selection%"=="4" set "options=check --no-asr"
+if "%selection%"=="5" set "options=check"
+if "%selection%"=="6" set "options=install --no-asr"
+if "%selection%"=="7" set "options=install"
+%runtime% -B -X utf8 "%~dp0scripts\solo_runtime.py" %options%
+set "result=%errorlevel%"
 pause
 exit /b %result%
 

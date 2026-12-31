@@ -31,7 +31,7 @@ def write(root, relative, data='fixture'):
 
 def fixture(root):
     root.mkdir(parents=True)
-    for relative in ['install.py', 'Install-Windows.cmd', 'scripts/host_entries.py',
+    for relative in ['install.py', 'Install-Windows.cmd', 'scripts/host_entries.py', 'scripts/solo_runtime.py',
                      'scripts/release_manifest.py', 'scripts/package.py',
                      'scripts/verify_package.py', 'scripts/scene_builder.py', 'scripts/scene_plan.py',
                      'scripts/style_registry.py', 'scripts/fredtalk_library.py', 'scripts/requirements.py',
@@ -207,6 +207,19 @@ class InstallReleaseTests(unittest.TestCase):
         self.assertIn('hash mismatch', self.cli('--host', 'both', '--slash', '--update', status=1))
         self.assertFalse((self.base / '中文 Codex').exists())
 
+    def test_runtime_is_opt_in_and_never_changes_isolated_installations(self):
+        libraries = self.base / 'libraries'
+        env = {'UI_MOTION_RUNTIME_HOME': str(libraries)}
+        self.cli('--target', self.target, '--runtime', 'install', '--yes', env=env, status=2)
+        self.cli('--host', 'both', '--runtime', 'check', '--yes', env=env, status=2)
+        self.assertFalse(self.target.exists())
+        normal = self.cli('--host', 'both', env=env)
+        self.assertNotIn('runtime', normal)
+        args = ['--host', 'both', '--update', '--runtime', 'check', '--model', self.base / 'missing']
+        self.assertIn('Skill registered', self.cli(*args, env=env, status=3))
+        self.assertFalse(libraries.exists())
+        self.assertTrue(Path(normal['entries']['workbuddy']['path']).is_file())
+
     @unittest.skipUnless(os.name == 'nt', 'Windows launcher')
     def test_windows_cli_passes_arguments_and_exit_status_without_a_menu(self):
         result = self.cli('--host', 'workbuddy', cmd=True)
@@ -226,6 +239,16 @@ class InstallReleaseTests(unittest.TestCase):
         self.assertTrue((self.base / 'Codex/prompts/ui-motion-fusion.md').is_file())
         self.assertTrue((self.base / 'Codex/skills/ui-motion-fusion' / MANIFEST).is_file())
         self.assertTrue((self.base / 'WorkBuddy/skills/ui-motion-fusion/SKILL.md').is_file())
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows launcher')
+    def test_windows_offline_check_does_not_register_a_host(self):
+        env = dict(os.environ, CODEX_HOME=str(self.base / 'Codex'), WORKBUDDY_HOME=str(self.base / 'WorkBuddy'),
+                   UI_MOTION_MODEL=str(self.base / 'missing'))
+        process = subprocess.run([str(self.source / 'Install-Windows.cmd')], cwd=self.base, env=env,
+                                 input=b'5\r\n', capture_output=True, timeout=45)
+        self.assertEqual(3, process.returncode, process.stdout + process.stderr)
+        self.assertIn(b'"needs_asr": true', process.stdout)
+        self.assertFalse((self.base / 'Codex').exists() or (self.base / 'WorkBuddy').exists())
 
     def private_pack(self):
         payload = b'private reference installation fixture'

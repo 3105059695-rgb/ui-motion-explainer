@@ -1222,6 +1222,8 @@ def main(argv=None):
     import episode_commands
     import episode_edit
     import paired_edit
+    import solo_edit
+    solo_edit.arguments(sub.add_parser('solo', help='从一条带声视频和原稿自动对时、取材并实渲染组件。'))
     episode_commands.parsers(sub)
     paired_edit.arguments(sub.add_parser('pair', help='按口播原声剪入实录、渲染好的 UI 动作或黑曜双片时间线。'))
     caption_edit.arguments(sub.add_parser('captions', help='Locate, edit or export the saved dialogue track.'))
@@ -1248,6 +1250,8 @@ def main(argv=None):
         elif args.command == 'recipes':
             output = recipes(args.id)
         elif args.command == 'prepare':
+            if (args.project / solo_edit.STATE).exists():
+                raise ValueError('这是自动单片工程，用 solo 或 resume 继续。')
             import edit_session
             if (args.project / paired_edit.STATE).exists():
                 raise ValueError('这是双片工程，用 pair 或 resume 继续。')
@@ -1274,6 +1278,11 @@ def main(argv=None):
                         output=reproduction
             elif production:
                 output = edit_session.resume(args.project)
+        elif args.command == 'solo':
+            output = solo_edit.command(args)
+        elif args.command in ('resume','overview') and (args.project/solo_edit.STATE).is_file():
+            folder=args.project.resolve()
+            output=solo_edit.summary(folder,solo_edit.read(folder),getattr(args,'at',None))
         elif args.command == 'pair':
             output = paired_edit.command(args)
         elif args.command in ('resume', 'overview') and (args.project/paired_edit.STATE).is_file():
@@ -1323,6 +1332,10 @@ def main(argv=None):
         print(json.dumps(output, ensure_ascii=False, separators=(',', ':')))
     else:
         print(json.dumps(output, ensure_ascii=False, indent=2))
+    if args.command == 'solo':
+        if args.check:
+            return 0 if output['ready'] else 1
+        return 0 if output['status'] in ('planned','collected','rendered') else 2
     if args.command == 'pair':
         if args.check and not output['ready']:
             return 1

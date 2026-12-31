@@ -191,7 +191,7 @@ def command(args):
         raise ValueError('一次只导入一份剪点表，或一组黑曜时间线。')
     folder = args.project.resolve()
     folder.mkdir(exist_ok=True, parents=True)
-    if any((folder/f).exists() for f in (episode_edit.STATE, edit_session.PLAN)):
+    if any((folder/f).exists() for f in (episode_edit.STATE, edit_session.PLAN, 'solo-edit.json')):
         raise ValueError('已有单片工程，请给双片剪辑单独建一个子目录。')
     with edit_session.plan_lock(folder):
         old = read_state(folder) if (folder/STATE).exists() else {}

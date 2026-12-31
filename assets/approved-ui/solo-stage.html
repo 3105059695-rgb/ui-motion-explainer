@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>单片动效摄影台</title>
+<script src="../motion-prompt/packs/portraits/ui-definitions.js"></script>
+<script src="../motion-prompt/packs/portraits/media.js"></script>
+<script src="../motion-prompt/packs/portraits/ui-components.js"></script>
+<script src="../motion-prompt/packs/portraits/theme.js"></script>
+<style id="theme"></style>
+<style>
+@font-face{font-family:MotionCatalogSC;src:url(../modules/director/assets/studio/fonts/NotoSansSC.ttf);font-weight:100 900}
+:root{--ink:#0b0b0f;--accent:#D6C2FF}
+*{box-sizing:border-box;transition:none!important;animation:none!important}
+body{overflow:hidden;margin:0;background:var(--ink);color:white;font:650 4vmin/1.2 MotionCatalogSC,sans-serif}
+main,.back,.back img,#shade,#lattice,#follow{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+.back img{object-fit:cover}
+#lattice{background:radial-gradient(ellipse at 50% 58%,#373346,transparent 68%),radial-gradient(#ffffff32 .12vmin,transparent .17vmin) center/3.4vmin 3.4vmin}
+#shade{background:linear-gradient(0deg,#0b0b0fbb,transparent 47%,#0b0b0f33)}
+#stage.rp-frame{position:absolute;inset:auto;top:45%;left:50%;margin:0;width:max-content;height:auto;overflow:visible;transform-origin:center;background:transparent;isolation:isolate}
+#paper{position:relative;background:white;border:3px solid var(--ink);border-radius:16px;padding:20px;box-shadow:0 8px 0 #0b0b0f,0 20px 74px #0006}
+#host.vu-piece{--vu-width:412px;letter-spacing:0;font-size:21px;padding:4px;max-width:none}
+#host h3,#host .vu-title{font-size:23px}
+#host input{font-weight:700;border-width:2.5px;font-size:24px}
+#host input[data-active]{background:#f5f1ff;box-shadow:0 0 0 4px var(--accent)}
+#host button{font-size:22px}
+#kicker{position:absolute;top:-38px;left:0;color:white;font-size:16px;letter-spacing:.1em}
+#pointer{position:absolute;z-index:5;left:0;top:0;width:34px;filter:drop-shadow(1px 3px 1px #0003)}
+#ring{position:absolute;border:2px solid #9769ee;width:42px;height:42px;top:0;left:0;border-radius:50%}
+.photo #paper,.count #paper{background:none;border:0;box-shadow:none;padding:0}
+.photo #host.vu-piece{width:600px;padding:0}
+.photo #host .fr-photo-card,.photo #host .fr-landmarks,.photo #host .fr-piece{border:0;padding:0;gap:0;border-radius:0;margin:0;background:transparent;overflow:visible;box-shadow:none}
+.photo #host .fr-landmarks{position:relative;aspect-ratio:auto}
+.photo #host .fr-landmarks img{display:block;width:100%;height:100%;object-fit:cover;border-radius:0}
+.photo #host .fr-landmarks:after{content:'';position:absolute;pointer-events:none;inset:0;background:linear-gradient(0deg,#0b0b0f77,transparent 37%)}
+.photo #host .fr-pin{z-index:3}
+.photo #host .fr-line{display:none}
+.photo #host .fr-pin{position:absolute;display:flex;align-items:center;justify-content:center;width:16px;height:16px;transform:translate(-50%,-50%);padding:0;border:0;background:none}
+.photo #host i.fr-dot{display:block;position:absolute;inset:0;margin:0;background:var(--accent);border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #0006}
+.photo #host .fr-pin b{position:absolute;top:-77px;left:30px;right:auto;bottom:auto;transform:none;padding:6px 14px;border-radius:6px;font-size:30px;font-weight:800;white-space:nowrap;color:var(--ink);background:white;border:0;box-shadow:0 4px 15px #0003}
+.photo #host .fr-pin.points-left b{left:auto;right:30px}
+.photo #host .fr-pin b{width:max-content;max-width:none;overflow:visible;max-height:none;line-height:1.25}
+.photo #host .fr-pin:before{content:'';position:absolute;left:7px;top:7px;width:57px;height:3px;background:#fff;transform-origin:0 0;transform:rotate(-50deg)}
+.photo #host .fr-pin.points-left:before{transform:rotate(-130deg)}
+.photo #host .fr-pin:after{display:none}
+.photo #host .fr-pin.points-down{rotate:180deg}
+.photo #host .fr-pin.points-down b{rotate:180deg}
+.count #host.vu-piece{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:max-content;color:white}
+.count #host .vu-stat{background:none;text-align:center;padding:0;align-items:center;border:0;box-shadow:none;gap:0}
+.count #host .vu-stat>*:first-child{font-weight:700;font-size:23px;color:white}
+.count #host .vu-stat>*:last-child{display:none}
+.count #host .vu-stat b{font:850 84px/1.2 MotionCatalogSC,sans-serif;color:white;letter-spacing:-.03em}
+.count #host .vu-stat strong{font:700 25px MotionCatalogSC,sans-serif;color:var(--accent)}
+.count #host .vu-row{align-items:baseline}
+#dial{width:405px;height:380px;display:block;filter:drop-shadow(0 5px 25px #0007)}
+#dial[hidden],*[hidden]{display:none!important}
+#follow{pointer-events:none}
+.transform #host,.steps #host{--vu-width:360px}
+.transform #paper,.steps #paper{padding:10px 14px}
+.route #host .ux-help,.route #host .vu-note,.route #host .vu-heading{display:none}
+.route #host .ux-surface{padding:0}
+.route #host svg{overflow:visible;display:block;max-width:none;width:100%;height:auto;aspect-ratio:400/100}
+.route #host svg text{font-weight:800}
+.route #paper{padding:10px 14px}
+.route #host svg rect{rx:8px}
+#host .vu-step span:last-child{font-size:23px}
+#host .vu-stepdot{font-size:19px}
+#host .vu-stat,#host>.ux-surface{border:none!important;box-shadow:none!important}
+.press #host{width:auto}
+.press #paper{padding:0}
+.press #host button{font-size:24px;padding:14px 32px}
+.toggle #host.vu-piece,.library #host.vu-piece[data-part=segmented]{--vu-width:285px}
+.toggle #host .vu-heading,.library #host .vu-heading{font-size:22px}
+.toggle #host .vu-note{font-size:17px}
+</style>
+<main id="frame">
+ <div id="lattice"></div>
+ <div class="back"><img id="first" alt=""></div>
+ <div class="back" id="wipe"><img id="last" alt=""></div>
+ <div id="shade"></div>
+ <div class="rp-frame" id="stage">
+  <div id="paper">
+   <div id="kicker">原理示意</div>
+   <svg id="dial" hidden viewBox="0 0 410 380" fill="none">
+    <circle cx="205" cy="190" r="182" fill="#0B0B0F" fill-opacity=".87" stroke="#ffffff77" stroke-width="1.2"/>
+    <g id="marks"></g>
+    <path d="M83 281 A152 152 0 1 1 327 281" stroke="#393840" stroke-width="10" stroke-linecap="round"/>
+    <path id="arc" d="M83 281 A152 152 0 1 1 327 281" pathLength="1" stroke="#D6C2FF" stroke-width="10" stroke-linecap="round"/>
+    <circle id="dialtip" r="8" fill="#fff" stroke="#D6C2FF" stroke-width="3"/>
+   </svg>
+   <div id="host"></div>
+   <div id="ring"></div>
+   <svg id="pointer" viewBox="0 0 38 43"><path fill="#0B0B0F" stroke="white" stroke-width="3" stroke-linejoin="round" d="M4 3L34 25L22 26L28 38L20 41L14 29L5 37Z"/></svg>
+  </div>
+ </div>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+$('theme').textContent=window.PortraitCSS;
+const host=$('host'),stage=$('stage'),paper=$('paper');
+const clip=n=>Math.max(0,Math.min(1,n)), ease=t=>1-(1-clip(t))**3;
+const curve=t=>clip(t)**2*(3-2*clip(t));
+const progress=(t,a,b)=>clip((t-a)/Math.max(1,b-a));
+const svg=(parent,tag,attributes)=>{
+ const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+ for(const [k,v] of Object.entries(attributes))el.setAttribute(k,v);
+ parent.append(el);return el;
+};
+for(let i=0;i<=60;i++){
+ const a=(143+i*254/60)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),l=i%5===0?12:6;
+ svg($('marks'),'line',{x1:205+c*137,y1:190+s*137,x2:205+c*(137-l),y2:190+s*(137-l),stroke:'#ffffffaa','stroke-width':i%5===0?2:1});
+}
+let shot,ui,props,imageURL,secondURL,portrait,photoHeight,large,seq;
+function resolveImages(value){
+ if(value==='@asset')return imageURL;
+ if(value==='@after_asset')return secondURL;
+ if(Array.isArray(value))return value.map(resolveImages);
+ if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,resolveImages(v)]));
+ return value;
+}
+function settings(t) {
+ const s=shot, on=t>=s.impact_ms, elapsed=progress(t,s.trigger_ms,s.settle_ms);
+ const phase=curve(progress(t,s.anchor_end_ms,s.settle_ms));
+ const {label,items,unit}=s;
+ switch(s.kind){
+  case 'library':{
+   const result=resolveImages(on?s.afterProps:s.before);
+   if(on&&['slider','progress','number-input'].includes(s.component)&&
+       Number.isFinite(s.before.value)&&Number.isFinite(s.afterProps.value)){
+    result.value=Math.round(s.before.value+(s.afterProps.value-s.before.value)*curve(progress(t,s.impact_ms,s.settle_ms)));
+   }
+   return result;
+  }
+  case 'photo':return {image:imageURL,credit:label,items:[label],points:[s.point],showPin:on,active:0};
+  case 'input':{
+   let value=s.value||'••••••••••••';
+   return {label,placeholder:'',disabled:false,value:value.slice(0,Math.ceil(elapsed*value.length))};
+  }
+  case 'toggle':return {label,on:on?s.on:!s.on};
+  case 'press':return {label,done:label,pressed:on,disabled:false};
+  case 'compare':return {label,items:items.map((_,i)=>String(i+1).padStart(2,'0')),values:items,unit,active:+on};
+  case 'transform':case 'steps':return {items,active:+on};
+  case 'route':return {label,items,edges:s.bidirectional?[[0,1],[1,0]]:[[0,1]],active:+on};
+  case 'count':{
+   let value='—';
+   if(on){
+    if(items.length===1)value=items[0];
+    else{
+     const decimals=Math.max(...items.map(v=>(v.split('.')[1]||'').length));
+     value=(+items[0]+(+items[1]-items[0])*phase).toFixed(decimals);
+    }
+   }
+   return {label,value,unit,note:''};
+  }
+  default:throw Error('未实现的动作');
+ }
+}
+window.openShot=async s=>{
+ shot=s;const first=$('first'),last=$('last');portrait=innerHeight>innerWidth;
+ $('frame').className=s.kind;
+ $('kicker').hidden=!['toggle','input','press','steps','route','compare','library'].includes(s.kind);
+ $('kicker').textContent=['input','toggle','press'].includes(s.kind)?'操作示意':'原理示意';
+ $('dial').toggleAttribute('hidden',s.kind!=='count');
+ $('pointer').toggleAttribute('hidden',!['input','toggle','press'].includes(s.kind));
+ $('ring').hidden=$('pointer').hasAttribute('hidden');
+ if(imageURL)URL.revokeObjectURL(imageURL);
+ if(secondURL)URL.revokeObjectURL(secondURL);
+ imageURL=s.photo?URL.createObjectURL(await (await fetch(s.photo)).blob()):'';
+ secondURL=s.after?URL.createObjectURL(await (await fetch(s.after)).blob()):'';
+ for(const [el,src] of [[first,s.photo],[last,s.after]]){
+  el.hidden=!src;
+  if(src){el.src=src;await el.decode()}
+ }
+ $('shade').style.background=!s.photo?'transparent':s.kind==='photo'?'#0b0b0f55':'linear-gradient(0deg,#0b0b0fb0,transparent 65%)';
+ first.style.filter=s.kind==='photo'?'blur(32px)':'none';
+ props=settings(s.start_ms);
+ ui=VideoUI.mount(host,s.component,props);
+ await Promise.all(Array.from(host.querySelectorAll('img'),img=>img.decode()));
+ await Promise.all([document.fonts.load('800 32px MotionCatalogSC','视'),document.fonts.ready]);
+ if(!document.fonts.check('800 32px MotionCatalogSC','视'))throw Error('字体未加载');
+ seq=0;
+ if(s.kind==='photo'){
+  await host.querySelector('img').decode();
+  photoHeight=600*innerHeight/innerWidth;
+  large=innerWidth/600;
+ }
+ return window.seek(s.start_ms);
+};
+function mapMotion(t){
+ const s=shot,p=curve(progress(t,s.trigger_ms,s.impact_ms+250));
+ const graph=host.querySelector('svg[viewBox]');if(!graph)return;
+ graph.setAttribute('viewBox','0 28 400 100');
+ graph.querySelectorAll('[data-packet]').forEach(n=>n.remove());
+ graph.querySelectorAll('g[role="button"]').forEach((node,i)=>{
+  const x=i===0?69:331;
+  const rect=node.querySelector('rect'),text=node.querySelector('text');
+  rect.setAttribute('x',x-62);rect.setAttribute('y',50);
+  rect.setAttribute('width',124);rect.setAttribute('height',56);
+  text.setAttribute('x',x);text.setAttribute('y',86);
+  text.style.fontSize=Math.min(24,110/shot.items[i].length)+'px';
+  text.textContent=shot.items[i];
+ });
+ const edges=graph.querySelectorAll('line');
+ edges.forEach((edge,i)=>{
+  edge.setAttribute('x1',i?268:132);edge.setAttribute('x2',i?139:261);
+  const offset=s.bidirectional?(i===0?-11:11):0;
+  edge.setAttribute('transform','translate(0 '+offset+')');
+  edge.setAttribute('stroke-dasharray','129');
+  const pct=s.bidirectional?(i===0?clip(p*1.7):clip(p*1.7-.7)):p;
+  edge.setAttribute('stroke-dashoffset',129*(1-pct));
+  edge.style.opacity=pct===0?0:1;
+  if(pct>0&&pct<1){
+   const pos=edge.getPointAtLength(edge.getTotalLength()*pct);
+   svg(graph,'rect',{'data-packet':'',x:pos.x-11,y:pos.y-7+offset,width:22,height:14,rx:4,fill:'#D6C2FF',stroke:'#0B0B0F','stroke-width':2});
+  }
+ });
+}
+window.seek=t=>{
+ const s=shot, fraction=progress(t,s.start_ms,s.end_ms),enter=ease((t-s.start_ms)/340);
+ const move=curve(progress(t,s.trigger_ms,s.settle_ms)), impact=t-s.impact_ms;
+ const values=settings(t);
+ if(JSON.stringify(values)!==JSON.stringify(props)){
+  ui.replace(values); props=values;seq++;
+ }
+ $('first').style.transform='scale('+(s.kind==='photo'?1.18:1.02+fraction*.075)+')';
+ $('last').style.transform='scale('+(1.1-.08*fraction)+')';
+ const shift=curve(progress(t,s.trigger_ms,s.impact_ms+300));
+ $('wipe').style.clipPath='inset('+(s.kind==='route'?('0 0 '+(100-100*shift)+'% 0'):('0 '+(100-100*shift)+'% 0 0'))+')';
+ let mid=45,scale=Math.min(innerWidth*.84/stage.offsetWidth,innerHeight*.58/stage.offsetHeight);
+ let zoom=.92+.08*enter,dy=(1-enter)*5;
+ if(s.kind==='photo'){
+  const box=host.querySelector('.fr-landmarks');
+  box.style.height=photoHeight+'px';
+  scale=large;zoom=1;
+  const photo=box.querySelector('img');
+  photo.style.objectPosition=s.point[0]+'% '+s.point[1]+'%';
+  photo.style.transformOrigin=photo.style.objectPosition;
+  photo.style.transform='scale('+(1+.04*enter+.07*fraction)+')';
+  box.style.overflow='hidden';
+  const pin=host.querySelector('.fr-pin');
+  if(pin){
+   const tag=pin.querySelector('b');
+   tag.style.fontSize=Math.min(portrait?37:24,213/Math.max(1,s.label.length))+'px';
+   if(!portrait)pin.style.transform='translate(-50%,-50%) scale(.8)';
+   pin.style.opacity=clip(impact/105);
+   pin.style.scale=.78+.22*ease(impact/290);
+   pin.style.translate='0 '+(-4*(1-ease(impact/250)))+'px';
+  }
+  mid=50;dy=0;
+ }else if(s.kind==='count'){
+  const p=s.items.length===2?curve(progress(t,s.anchor_end_ms,s.settle_ms)):move;
+  $('arc').setAttribute('stroke-dasharray',p+' 1');
+  const c=$('arc').getPointAtLength($('arc').getTotalLength()*p);
+  $('dialtip').setAttribute('cx',c.x);$('dialtip').setAttribute('cy',c.y);
+  scale=Math.min(innerWidth*.83/410,innerHeight*.73/380);
+  zoom=.94+.06*enter+.02*move;
+  const value=host.querySelector('b');
+  value.style.fontSize=Math.min(84,310/Math.max(1,props.value.length))+'px';
+ }else{
+  if(s.kind==='route')mapMotion(t);
+  if(s.photo){mid=portrait?63:57;scale=Math.min(scale,innerHeight*.35/stage.offsetHeight)}
+  if(!s.photo && !portrait)scale=Math.min(scale,innerWidth*.67/stage.offsetWidth);
+  if(s.kind==='input'){
+   host.querySelector('input').toggleAttribute('data-active',impact>=0);
+   zoom+=.045*move;
+  }
+  if(!$('ring').hidden){
+   const target=host.querySelector('input,.vu-switch,button'),r=target.getBoundingClientRect(),b=paper.getBoundingClientRect();
+   const oldScale=b.width/paper.offsetWidth||1;
+   const x=(r.left-b.left+r.width*(s.kind==='input'?.15:.62))/oldScale;
+   const y=(r.top-b.top+r.height*.6)/oldScale;
+   const travel=1-ease(progress(t,s.start_ms,s.impact_ms));
+   $('pointer').style.transform='translate('+(x+110*travel)+'px,'+(y+74*travel)+'px) scale('+(1-.21*Math.exp(-(impact*impact)/5000))+')';
+   $('pointer').style.opacity=1-clip((impact-70)/235);
+   $('ring').style.opacity=impact<0?0:1-clip(impact/280);
+   $('ring').style.transform='translate('+(x-20)+'px,'+(y-20)+'px) scale('+ease(impact/330)+')';
+  }
+ }
+ stage.style.top=(mid+dy)+'%';
+ stage.style.transform='translate(-50%,-50%) scale('+(scale*zoom)+')';
+ const b=paper.getBoundingClientRect();
+ const rect=[b.x/innerWidth,b.y/innerHeight,b.width/innerWidth,b.height/innerHeight];
+ const pin=host.querySelector('.fr-pin b')?.getBoundingClientRect();
+ const fits=!pin||(pin.x>=0&&pin.right<=innerWidth&&pin.y>=0&&pin.bottom<innerHeight*.8);
+ return {id:ui.id,rect,seq,active:ui.getProps().active??null,visible:fits&&getComputedStyle(host).visibility==='visible'&&host.childElementCount>0};
+};
+</script>
+</html>

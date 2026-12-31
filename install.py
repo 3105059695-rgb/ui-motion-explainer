@@ -17,6 +17,7 @@ if sys.version_info < (3, 10):
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 import host_entries
+import solo_runtime
 from release_manifest import (MANIFEST, STATE, checked_path, is_link, read_manifest,
                               sha256, verify_release)
 from reference_bundle import load_pack, install_pack
@@ -259,9 +260,18 @@ def main():
                         help='Explicitly back up and replace listed local changes/collisions')
     parser.add_argument('--brief', action='store_true', help='Print a short installation receipt.')
     parser.add_argument('--backup-root', type=Path, help='Backup folder outside the skills menu; optional')
+    parser.add_argument('--runtime', choices=('check', 'install'),
+                        help='After registration, inspect or explicitly prepare the local solo video tools')
+    solo_runtime.add_options(parser)
     args = parser.parse_args()
     if args.slash and (args.target is not None or args.host == 'workbuddy'):
         parser.error('--slash requires Codex. Use --host codex or --host both without --target.')
+    if args.yes and args.runtime != 'install':
+        parser.error('--yes requires --runtime install.')
+    if (args.no_asr or args.model) and not args.runtime:
+        parser.error('--model and --no-asr require --runtime check or --runtime install.')
+    if args.target is not None and args.runtime == 'install':
+        parser.error('--target is isolated. Prepare tools separately with scripts/solo_runtime.py install.')
     try:
         result = install_for_hosts(args)
         readiness = result['production_readiness']
@@ -270,9 +280,14 @@ def main():
                        'missing_render_tools', 'replaced_local_modifications', 'preserved_modified_obsolete_files')
             result = {key: result[key] for key in summary if key in result}
             result['production_readiness'] = {'ready': readiness['ready']}
+        if args.runtime:
+            result['runtime'] = (solo_runtime.prepare(args.model, not args.no_asr, args.yes)
+                                 if args.runtime == 'install' else solo_runtime.check(args.model, not args.no_asr))
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if readiness['required'] and not readiness['ready']:
             parser.exit(2, readiness['message'] + '\n')
+        if args.runtime and not result['runtime']['ready']:
+            parser.exit(3, 'Skill registered. Local video tools still need attention. See runtime in the receipt.\n')
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, str(error) + '\n')
 

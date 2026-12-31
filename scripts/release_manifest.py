@@ -12,7 +12,7 @@ from urllib.parse import unquote
 
 MANIFEST = 'release-manifest.json'
 STATE = '.install-state.json'
-VERSION = '2026.12.31.1'
+VERSION = '2026.12.31.2'
 EXCLUDED_DIRS = {'.git', 'node_modules', '__pycache__', '.cache', 'cache', 'caches',
                  '.venv', 'venv', '.pytest_cache', '.mypy_cache', '.ruff_cache',
                  'runtime', 'runtimes', 'browser-cache'}
@@ -155,6 +155,10 @@ RUNTIME_FILES = ['assets/style-film/current-style-full.mp4','assets/style-film/m
     'scripts/semantic_effects.py','scripts/method_programs.py','scripts/style_film.py',
     'scripts/director.py', 'scripts/edit_session.py', 'scripts/reference_edits.py',
     'scripts/host_entries.py', 'scripts/paired_edit.py', 'scripts/pair_render.py',
+    'scripts/solo_edit.py','scripts/solo_materials.py','scripts/solo_runtime.py',
+    'scripts/solo_story.py','scripts/narration_align.py','scripts/solo_render.py',
+    'scripts/episode_edit.py','references/solo-edit.md','assets/approved-ui/solo-stage.html',
+    'assets/approved-ui/solo-review.html',
     'scripts/pair_alignment.py', 'scripts/pair_captions.py', 'scripts/caption_edit.py',
     'assets/reference-edits/pair-review.html', 'references/paired-edit.md',
     'assets/approved-ui/style.json', 'assets/modules/director/assets/studio/fonts/NotoSansSC.ttf',

@@ -2,7 +2,15 @@
 
 **把下面这段话和本期素材一起发给 Codex 或 WorkBuddy。** 仓库根目录就是 Skill，名称为 `$ui-motion-fusion`。当前版本见 [VERSION](VERSION)。
 
-> 用 https://github.com/3105059695-rgb/ui-motion-explainer 里的 ui-motion-fusion 剪附件。保留口播原声，把每一步录屏剪到说这一步的位置，放大关键变化，结果留够时间看清。需要解释的地方用库里的 UI 动效。给我视频和可继续修改的工程。
+> 用 https://github.com/3105059695-rgb/ui-motion-explainer 里的 ui-motion-fusion 剪附件的视频和口播稿。保留原声，自己找贴合原话的真实素材，调用随包 UI 库做动效，按原词对时。实际看过成片再交 MP4、素材出处和可修改工程。
+
+**只有一条视频和稿子也可以直接剪。** 宿主里的 AI 通读整稿、选材、审图和返修，本地程序负责从声音定位原词、取回图片、渲染组件和合成原声。先用 `python -B -X utf8 scripts/solo_runtime.py check` 查缺项。准备好后可直接生成第一版。
+
+```sh
+python -B -X utf8 scripts/ui.py direct -- solo --video "原声.mp4" --script "口播.txt" --project "本期工程" --online
+```
+
+`--online` 只用于按公开名词查图。私有内容用 `--materials "本期素材"`。程序无法确定原意时会停在待处理状态，交给正在调用技能的 AI 补镜头。[从对时到审片](references/solo-edit.md) · [离线交互组件库](assets/approved-ui/live.html)
 
 **长期使用**　[下载最新发行包](https://github.com/3105059695-rgb/ui-motion-explainer/releases/latest)，解压后双击 `Install-Windows.cmd`。选 1 装 Codex、2 装 WorkBuddy、3 两端共用。新对话用 `$ui-motion-fusion`。支持本地提示词的 Codex 还可以输入 `/ui` 搜索 `prompts:ui-motion-fusion`。[系统要求和手动安装](docs/install.md)
 

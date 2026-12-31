@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原声与插镜核对</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111115;color:#fff;font:500 15px/1.48 "Microsoft YaHei",sans-serif}header{max-width:1500px;margin:auto;display:flex;align-items:center;justify-content:space-between;padding:18px 3vw}
+h1{font-size:21px;margin:0}main{display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,32%);padding:0 3vw 2vh;gap:24px;max-width:1500px;margin:auto}
+video{width:100%;height:min(71vh,960px);display:block;object-fit:contain;background:#070709;border-radius:12px}
+nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 0}button{background:#2a292f;color:#fff;border:0;border-radius:7px;font:inherit;cursor:pointer;text-align:left;padding:9px 13px}
+button:focus-visible{outline:3px solid white}button.active,button:hover,#play{background:#d6c2ff;color:#0b0b0f}
+small{font-size:13px;color:#aaa9b5}#list{max-height:83vh;overflow:auto}#list button{display:block;width:100%;margin:0 0 6px;padding:14px;overflow-wrap:anywhere}
+#list b{font-size:13px;display:block;margin-bottom:6px;color:#d6c2ff}#list .active b,#list button:hover b{color:#32294a}
+#clock{font-variant-numeric:tabular-nums}p{margin:0 0 8px}a{color:#d6c2ff}
+@media(max-width:800px){main{display:block}video{height:48vh}h1{font-size:18px}header{padding:11px 3vw}button{font-size:14px}#list{max-height:29vh}}
+</style>
+<header><h1>原声与插镜核对</h1><small>试听版 · 待审看</small></header>
+<main>
+<section>
+ <video id="movie" controls playsinline preload="auto"></video>
+ <nav><button id="play">从头原速播放</button><button id="back">上一句</button><button id="next">下一句</button><span id="clock"></span></nav>
+ <p id="detail"></p>
+ <small>点击右侧或下方原句，从动作之前开始看。先核实原图和对象，再核实触发与结果。</small>
+</section>
+<aside id="list" aria-label="镜头列表"></aside>
+</main>
+<script type="application/json" id="payload">__SOLO_PAYLOAD__</script>
+<script>
+const $=k=>document.getElementById(k),data=JSON.parse($('payload').textContent),v=$('movie');
+const ts=t=>Math.floor(t/60000)+':'+(t%60000/1000).toFixed(2).padStart(5,'0');
+v.src=data.movie;
+let selected=-1;
+function jump(i){
+ const item=data.items[Math.max(0,Math.min(data.items.length-1,i))];
+ v.currentTime=Math.max(0,(item.start-200)/1000);
+ v.playbackRate=1;v.play();
+}
+const buttons=data.items.map((item,i)=>{
+ const button=document.createElement('button'),b=document.createElement('b');
+ b.textContent=ts(item.start)+'　'+(item.parts||'保留原片');
+ button.append(b,document.createTextNode(item.text));
+ button.onclick=()=>jump(i);
+ $('list').append(button);return button;
+});
+$('play').onclick=()=>{v.currentTime=0;v.playbackRate=1;v.muted=false;v.play()};
+$('back').onclick=()=>jump(Math.max(0,selected)-1);$('next').onclick=()=>jump(Math.max(0,selected)+1);
+v.ontimeupdate=()=>{
+ const ms=v.currentTime*1000;
+ $('clock').textContent=ts(ms);
+ let i=0;while(i+1<data.items.length&&data.items[i+1].start<=ms)i++;
+ if(i===selected)return;
+ selected=i;
+ buttons.forEach((b,n)=>b.classList.toggle('active',n===i));
+ const b=buttons[i];
+ if(b.offsetTop+b.offsetHeight>$('list').scrollTop+$('list').offsetTop+$('list').clientHeight||b.offsetTop<$('list').offsetTop+$('list').scrollTop)$('list').scrollTop=b.offsetTop-$('list').offsetTop;
+ $('detail').textContent=data.items[i].detail||data.items[i].text;
+};
+</script>
+</html>

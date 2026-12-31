@@ -239,7 +239,7 @@ def graph(talk, demo, cuts, offset=0, next_start=None):
             following = cuts[i]['at_ms'] if i < len(cuts) else next_start
             leave = following is None or following-cut['at_ms']-cut['duration_ms'] > 180
             fade_in = f'fade=t=in:st=0:d={fade}:alpha=1,' if enter and start > 0 else ''
-            fade_out = f'fade=t=out:st={length-fade}:d={fade}:alpha=1,' if leave else ''
+            fade_out = f'fade=t=out:st={length-fade}:d={fade}:alpha=1,' if leave and not cut.get('hard_out') else ''
             filters.extend([f'[{key}fit]format=yuva420p,{fade_in}{fade_out}'
                             f'setpts=PTS-STARTPTS+ceil({start}/TB-0.000001)[{key}timed]',
                             f"[{base}][{key}timed]overlay=x={x}:y={y}:"

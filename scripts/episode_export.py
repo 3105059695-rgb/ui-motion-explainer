@@ -25,6 +25,31 @@ def timeline(folder, board, replacing=None):
     return shots
 
 
+def matches_frames(x,y):
+    """Do not let the average over a static background hide a lost small control."""
+    row=96*3
+    frame=row*54
+    n=min(len(x),len(y))
+    if not n or len(x)%frame or len(y)%frame or abs(len(x)-len(y))>frame:
+        return False
+    total=0
+    previous=set()
+    for start in range(0,n,frame):
+        delta=bytes(abs(a-b) for a,b in zip(x[start:start+frame],y[start:start+frame]))
+        total+=sum(delta)
+        # Require persistent local disagreement to tolerate a single frame of cut jitter.
+        hot=set()
+        for r in range(0,54,3):
+            for c in range(0,row,18):
+                i=r*row+c
+                if sum(delta[i:i+18]+delta[i+row:i+row+18]+delta[i+2*row:i+2*row+18])>54*33:
+                    hot.add(i)
+        if previous & hot or (n==frame and hot):
+            return False
+        previous=hot
+    return total/n<=7
+
+
 def conform(folder, board, path, replacing=None):
     shots=timeline(folder,board,replacing)
     duration, streams=media.movie(path)
@@ -36,12 +61,12 @@ def conform(folder, board, path, replacing=None):
         if unit['id']==replacing:continue
         a,b=t['seconds']
         def pixels(p,start):
-            return media.ff('-ss',start,'-i',p,'-t',b-a,'-an','-vf','fps=5,scale=48:27:flags=area,format=gray','-f','rawvideo','pipe:1')
+            return media.ff('-ss',start,'-i',p,'-t',b-a,'-an','-vf','fps=5,scale=96:54:flags=area,format=rgb24','-f','rawvideo','pipe:1')
         x=pixels(ed.local(folder,t['clip']),0);y=pixels(path,a)
         n=min(len(x),len(y))
-        if not n or abs(len(x)-len(y))>48*27 or sum(abs(v-w) for v,w in zip(x,y))/n>7:
+        if not matches_frames(x,y):
             raise ValueError(f'{a:.2f}–{b:.2f} 秒的成片像素与已登记试剪不符。')
-        report.append({'seconds':[a,b],'samples':n//(48*27),'trial':t['sha256']})
+        report.append({'seconds':[a,b],'samples':n//(96*54*3),'trial':t['sha256']})
     def pcm(p):
         samples=array.array('h')
         samples.frombytes(media.ff('-i',p,'-t',shots[-1]['seconds'][1],'-vn','-ac',1,'-ar',4000,'-f','s16le','pipe:1'))
@@ -58,7 +83,7 @@ def conform(folder, board, path, replacing=None):
             corr=sum(v*w for v,w in zip(left,right))/math.sqrt(max(1,energy*target))
             if corr<.85:raise ValueError('成片原声与登记的这句不符。')
         elif target>len(right)*64:raise ValueError('原声静音区出现了额外声音。')
-    return {'picture':'5 fps luma comparison','audio':'per-shot mono PCM correlation','shots':report}
+    return {'picture':'5 fps RGB global and local comparison','audio':'per-shot mono PCM correlation','shots':report}
 
 
 def register(folder,board,path,route):

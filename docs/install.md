@@ -4,7 +4,7 @@
 
 把[仓库地址和任务](../AI-START.md)交给 Agent 即可在当前对话接入。希望下次能直接选择技能时，下载并解压最新 Release，到含 `install.py` 的目录安装。使用已有 Python 3.10+，保留原安装目录，避免直接覆盖。
 
-**Windows** 双击 `Install-Windows.cmd`，按 `1` 装 Codex，`2` 装 WorkBuddy，`3` 两端共用，`Q` 取消。选择 Codex 时同时登记可选的 `/ui` 搜索入口。
+**Windows** 双击 `Install-Windows.cmd`，按 `1` 装 Codex，`2` 装 WorkBuddy，`3` 两端共用，`Q` 取消。选择 Codex 时同时登记可选的 `/ui` 搜索入口。这三项只登记技能。需要在新电脑上剪片时再打开安装器，按下表选择。
 
 **命令行** 只运行所需的一条。macOS 或 Linux 可把 `python` 换成 `python3`。Windows 脚本接受相同参数，带参数运行时跳过菜单。
 
@@ -13,6 +13,22 @@
 | Codex 和斜杠搜索 | `python -B -X utf8 install.py --host codex --slash --update --brief` |
 | WorkBuddy | `python -B -X utf8 install.py --host workbuddy --update --brief` |
 | 两端共用 | `python -B -X utf8 install.py --host both --slash --update --brief` |
+
+## 新电脑第一次剪片
+
+单片 `solo` 要把动作对准说出关键词的时刻。普通 SRT 只标注整句时间，单片会读取字幕原文，重新按原声逐词对时。只有提供真实逐词时间戳 JSON 才能在新建单片时跳过语音识别。双片 `pair` 仍可直接使用校时 SRT，无需识别模型。以下菜单和命令只检查或准备单片工具，不重复安装技能。
+
+| 已有材料 | 离线检查 | 确认后补缺项 |
+| --- | --- | --- |
+| 原声、原稿和真实逐词时间戳 JSON | 按 `4` 或运行 `python -B -X utf8 scripts/solo_runtime.py check --no-asr` | 按 `6` 或运行 `python -B -X utf8 scripts/solo_runtime.py install --no-asr` |
+| 原声和 TXT 或句级 SRT | 按 `5` 或运行 `python -B -X utf8 scripts/solo_runtime.py check` | 按 `7` 或运行 `python -B -X utf8 scripts/solo_runtime.py install` |
+
+支持在技能安装命令末尾追加 `--runtime check` 或 `--runtime install`。已有逐词 JSON 时，准备工具加 `--no-asr`，实际剪片给 `solo` 传 `--words "逐词.json"`。无交互终端默认只显示下载计划。仅在同意下载列出的缺项后，给安装命令加 `--yes`。退出码 `3` 表示仍缺工具，已经登记的技能保留。查看 `missing`、`plan.blocked` 或 `failed_step`，处理后重新检查。
+
+- 需要识别时，优先复用缓存中的 `small`，其次为 `base`、`tiny`、`medium`。也可加 `--model tiny` 或 `--model "D:/models/faster-whisper-small"`，或设置 `UI_MOTION_MODEL`。本地目录需含 `model.bin`、`config.json`、`tokenizer.json` 和 `vocabulary.txt` 或 `vocabulary.json`。本地路径无效时停止，不会把路径发送到模型站点。未装模型且无法联网时，可提供真实逐词时间戳 JSON。
+- 只检查本机文件时不会联网。补齐工具前显示下载项和估算总量，实际大小随平台和缓存变化。首次按需获取 [Pillow](https://pypi.org/project/pillow/)、[Playwright](https://playwright.dev/python/docs/browsers)、[FFmpeg 与 FFprobe](https://pypi.org/project/ffmpeg-binaries-compat/)。需要识别时还需 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) 与 [本地语音模型](https://huggingface.co/Systran/faster-whisper-small)。下载命令只接收工具名称、安装位置或预设模型名，无需上传稿件、音频和视频。
+- 优先复用 PATH、当前 Python 包、Playwright 的 Chromium 或已有 Edge、Chrome。也能用 `UI_MOTION_FFMPEG`、`UI_MOTION_FFPROBE`、`UI_MOTION_BROWSER` 指向本机可执行文件。平台没有可用的 FFmpeg wheel 时，请提供本机程序。检查结果的 `ready` 只表示文件已找到，导入、浏览器启动和实际渲染需在剪片时验证。
+- 新增 Python 包通过已有 pip 安装到用户数据目录的 `ui-motion-fusion/solo` 下，按 Python 版本和平台复用。可设置 `UI_MOTION_RUNTIME_HOME` 改位置。浏览器和模型使用 Playwright、Hugging Face 的缓存。请继续用同一个 Python 解释器运行。无需管理员权限，不改系统 PATH。
 
 ## 装好后怎么调用
 
@@ -29,7 +45,7 @@
 - 默认分别使用 `~/.codex/skills/ui-motion-fusion` 和 `~/.workbuddy/skills/ui-motion-fusion`。如有自定义目录，先设好 `CODEX_HOME`、`WORKBUDDY_HOME`，均指向 `skills` 的上一级。`--slash` 在 Codex 主目录的 `prompts/ui-motion-fusion.md` 写入提示词，已有同名文件原样保留。
 - 从单端改为两端或更新共用安装时，选「两端共用」。安装器只装一份完整主包，默认放在 Codex。已有一份带清单的安装时优先复用。另一个客户端仅写入指向主包绝对路径的 `SKILL.md`，需能访问该路径。换机时在新机重新运行安装器，避免直接复制旧入口。两端已有完整包或轻入口冲突时，先核对并备份原目录到 `skills` 外，再按需合并。
 - 无参数运行只安装 Codex，不注册提示词。省略 `--update` 会在目标已存在时停止。隔离安装用 `python -B -X utf8 install.py --target "D:/my-agent/skills/ui-motion-fusion"`，最后一级必须为 `ui-motion-fusion`，此模式不可与 `--host`、`--slash` 混用。
-- 安装器不下载依赖。`missing_render_tools` 列出在 PATH 找不到的 Node.js、FFmpeg 或 FFprobe。制作 MP4 前还需检查 Playwright 和 Chromium 或 Edge。安装回执未测试浏览器启动、渲染或成片效果。
+- 安装回执的 `missing_render_tools` 供旧版 Node.js 导出流程参考。单片入口以 `runtime` 或上面的离线检查结果为准。
 - 若私用包内有 `references/resources.pack.json`，安装器会校验并导入 `references/private-media/`。公开包可独立用于日常制作。省略 `--brief` 时可在 `reference_readiness` 查看历史原片的可用范围，后续公开版更新会保留已导入的原片。
 
 ## 更新已有安装
